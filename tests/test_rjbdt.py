@@ -8,14 +8,14 @@ from calratiotriggerbdt.cli import app
 runner = CliRunner()
 
 
-def test_fetch_selects_dataset_and_format(tmp_path):
+def test_fetch_selects_datasets(tmp_path):
     from calratiotriggerbdt.core.config import FetchConfig
 
     model = tmp_path / "model.json"
     model.touch()
-    for args, expected_format, expected_datasets in [
-        ([], "aod", ["JZ3", "JZ4"]),
-        (["--daod", "--only", "JZ4"], "daod", ["JZ4"]),
+    for args, expected_datasets in [
+        ([], ["JZ3", "JZ4"]),
+        (["--only", "JZ4"], ["JZ4"]),
     ]:
         config = FetchConfig(output_dir=tmp_path, track_model=model, background=["JZ3", "JZ4"])
         with patch("calratiotriggerbdt.core.config.load_config", return_value=config), \
@@ -23,8 +23,7 @@ def test_fetch_selects_dataset_and_format(tmp_path):
              patch("calratiotriggerbdt.core.config.build_fetch_plan", return_value=([], 0)) as plan:
             result = runner.invoke(app, ["fetch", "--no-report", *args])
         assert result.exit_code == 0, result.output
-        datasets, selected_config = plan.call_args.args
-        assert selected_config.input_format == expected_format
+        datasets, _ = plan.call_args.args
         assert [dataset for dataset, _ in datasets] == expected_datasets
 
 

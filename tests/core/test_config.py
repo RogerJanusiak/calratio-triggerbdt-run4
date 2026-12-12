@@ -132,7 +132,7 @@ def test_validate_output_dir_raises_when_not_a_directory(tmp_path):
 
 
 def test_build_fetch_plan_skips_dataset_with_existing_first_chunk(tmp_path):
-    dataset = "mc23_13p6TeV:mc23_13p6TeV.537840.MGPy8EG_A14NNPDF23_NNPDF31ME_JZ4.deriv.DAOD_LLP1"
+    dataset = "mc23_13p6TeV:mc23_13p6TeV.537840.MGPy8EG_A14NNPDF23_NNPDF31ME_JZ4.recon.AOD"
     stem = sanitize_for_filename(dataset)
     (tmp_path / f"{stem}_000.parquet").write_text("")
 
@@ -144,7 +144,7 @@ def test_build_fetch_plan_skips_dataset_with_existing_first_chunk(tmp_path):
 
 
 def test_build_fetch_plan_includes_dataset_with_no_existing_output(tmp_path):
-    dataset = "mc23_13p6TeV:mc23_13p6TeV.537840.MGPy8EG_A14NNPDF23_NNPDF31ME_JZ4.deriv.DAOD_LLP1"
+    dataset = "mc23_13p6TeV:mc23_13p6TeV.537840.MGPy8EG_A14NNPDF23_NNPDF31ME_JZ4.recon.AOD"
 
     config = FetchConfig(output_dir=tmp_path, skip_existing=True)
     plan, n_skip = build_fetch_plan([(dataset, False)], config)
@@ -157,7 +157,7 @@ def test_build_fetch_plan_includes_dataset_with_no_existing_output(tmp_path):
 
 
 def test_build_fetch_plan_ignores_existing_output_when_skip_existing_is_false(tmp_path):
-    dataset = "mc23_13p6TeV:mc23_13p6TeV.537840.MGPy8EG_A14NNPDF23_NNPDF31ME_JZ4.deriv.DAOD_LLP1"
+    dataset = "mc23_13p6TeV:mc23_13p6TeV.537840.MGPy8EG_A14NNPDF23_NNPDF31ME_JZ4.recon.AOD"
     stem = sanitize_for_filename(dataset)
     (tmp_path / f"{stem}_000.parquet").write_text("")
 
@@ -169,7 +169,7 @@ def test_build_fetch_plan_ignores_existing_output_when_skip_existing_is_false(tm
 
 
 def test_parse_dataset_parses_signal():
-    dataset = "mc23_13p6TeV:mc23_13p6TeV.537567.MGPy8EG_A14NNPDF23_NNPDF31ME_mH125_mS35_ct2630.deriv.DAOD_LLP1.e8549_s4159_r15337_p6322"
+    dataset = "mc23_13p6TeV:mc23_13p6TeV.537567.MGPy8EG_A14NNPDF23_NNPDF31ME_mH125_mS35_ct2630.recon.AOD.e8549_s4159_r15337_p6322"
 
     dataset_info = parse_dataset(dataset, is_signal=True)
 
@@ -182,7 +182,7 @@ def test_parse_dataset_parses_signal():
 
 
 def test_parse_dataset_parses_background():
-    dataset = "mc23_13p6TeV:mc23_13p6TeV.537840.MGPy8EG_A14NNPDF23_NNPDF31ME_JZ4.deriv.DAOD_LLP1.e8549_s4159_r15337_p6322"
+    dataset = "mc23_13p6TeV:mc23_13p6TeV.537840.MGPy8EG_A14NNPDF23_NNPDF31ME_JZ4.recon.AOD.e8549_s4159_r15337_p6322"
 
     dataset_info = parse_dataset(dataset, is_signal=False)
 
@@ -207,7 +207,7 @@ def test_parse_dataset_falls_back_to_unknown_tag():
 
 
 def test_jz_index_extracts_slice_number():
-    dataset = "mc23_13p6TeV:mc23_13p6TeV.801169.Py8EG_A14NNPDF23LO_jj_JZ4.deriv.DAOD_LLP1"
+    dataset = "mc23_13p6TeV:mc23_13p6TeV.801169.Py8EG_A14NNPDF23LO_jj_JZ4.recon.AOD"
 
     assert jz_index(dataset) == 4
 
@@ -219,8 +219,8 @@ def test_jz_index_returns_none_for_non_jz_dataset():
 
 
 def test_build_fetch_plan_keeps_original_index_when_earlier_dataset_is_skipped(tmp_path):
-    skipped_dataset = "mc23_13p6TeV:mc23_13p6TeV.537840.MGPy8EG_A14NNPDF23_NNPDF31ME_JZ1.deriv.DAOD_LLP1"
-    kept_dataset = "mc23_13p6TeV:mc23_13p6TeV.537841.MGPy8EG_A14NNPDF23_NNPDF31ME_JZ2.deriv.DAOD_LLP1"
+    skipped_dataset = "mc23_13p6TeV:mc23_13p6TeV.537840.MGPy8EG_A14NNPDF23_NNPDF31ME_JZ1.recon.AOD"
+    kept_dataset = "mc23_13p6TeV:mc23_13p6TeV.537841.MGPy8EG_A14NNPDF23_NNPDF31ME_JZ2.recon.AOD"
     stem = sanitize_for_filename(skipped_dataset)
     (tmp_path / f"{stem}_000.parquet").write_text("")
 

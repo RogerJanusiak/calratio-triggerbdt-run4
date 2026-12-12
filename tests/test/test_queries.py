@@ -23,6 +23,6 @@ def test_legacy_scoring_files_use_fallback_only_for_missing_efficiencies(tmp_pat
     samples, _ = deliver.call_args.args
     assert [s.Dataset.dataset for s in samples] == ["user.test:unknown"]
     selection = samples[0].Query.generate_selection_string()
-    for expected in (cfg.active_trigger, cfg.containers.jets, "mcEventWeight", "tdt_jet_passed", "30.0"):
+    for expected in ("mcEventWeight", "l1_tav_decision 148 167914670", "xTrigDecision"):
         assert expected in selection
     assert deliver.call_args.kwargs["fail_if_incomplete"]

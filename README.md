@@ -1,4 +1,4 @@
-# CalRatio BDT
+# CalRatio BDT for Run 4 AOD
 
 The `rjbdt` CLI fetches training data, trains the per-jet veto BDT, scores held-out events, and combines the reports.
 
@@ -11,7 +11,7 @@ The `rjbdt` CLI fetches training data, trains the per-jet veto BDT, scores held-
 | Current trigger and BDT decisions | [calratiotriggerbdt/test/base_emulation.py](calratiotriggerbdt/test/base_emulation.py), [calratiotriggerbdt/test/veto_emulation.py](calratiotriggerbdt/test/veto_emulation.py) |
 | Event counts and JZ normalization | `_score_file` and `_combine_datasets` in [calratiotriggerbdt/test/scan.py](calratiotriggerbdt/test/scan.py), [calratiotriggerbdt/core/weighting.py](calratiotriggerbdt/core/weighting.py) |
 
-The Python package lives in `calratiotriggerbdt/`. The [jet veto model](models/veto_bdt_xgb.json) is the default training output and scoring input. For track scores, the editable checkout reads `../calratio-trackbdt/models/track_pileup_xgb.json` from the sibling repository.
+The Python package lives in `calratiotriggerbdt/`. The [jet veto model](models/veto_bdt_xgb.json) is the default training output and scoring input. For track scores, the editable checkout reads `../calratio-trackbdt-run4/models/track_pileup_xgb.json` from the sibling repository.
 
 ## Setup
 
@@ -23,21 +23,21 @@ pip install -e ".[dev]"
 
 ## `rjbdt fetch` - pull training data from ServiceX
 
-Reads a YAML config listing signal/background datasets, submits them to ServiceX, scores tracks with the track-pileup model, and writes one parquet (plus a `_n_events.json` metadata sidecar) per dataset.
+Reads a YAML config listing signal/background datasets, submits them to ServiceX, scores tracks with the track-pileup model, and writes chunked parquet files (plus a `_n_events.json` metadata sidecar) per dataset.
 
 ```bash
 rjbdt fetch -v
 ```
 
-`rjbdt fetch` and `rjbdt test` default to AOD and read the HLT jets, HLT tracks, and `TruthParticles`. Pass `--daod` to select the offline DAOD collections, including when the config specifies DAOD.
+The default [sample list](calratiotriggerbdt/core/samples.yaml) uses the ten PU200 signal files from the Run 4 efficiency study (DSID 537850). Fetch reserves the first file by default. The full scoring run reads all ten and excludes the reserved events. Use a fresh output directory and checkpoints for a new input sample or menu.
 
-For AODs the query is also restricted to the `HLT_j0_L1jJ160` trigger (`trigger:` in the YAML; null disables it): only events that fired it, and only jets matching an HLT jet from it (dR < 0.01), are kept. DAODs carry no HLT navigation, so this is skipped for them. HLT jets also have no `Width` attribute, so on AOD `jet_width` is NaN.
+Both commands use [the same inclusive query](calratiotriggerbdt/core/aod.py). It reads uncalibrated `HLT_AntiKt4EMTopoJets_nojcalib`, `HLT_IDTrack_FS_FTF`, primary vertices and signal truth. Jet width is unavailable and becomes NaN. The recorded `L1_jJ160` after-veto decision uses CTP ID 148 and menu SMK 167914670. Check `seed_name`, `seed_ctp_id` and `seed_menu_smk` against the embedded menu before changing samples. Only the numeric settings select the bit.
+
+Fetch reserves the first 20,000 input events at most per dataset, including L1 failures, then builds features for seeded events. Signal jets must be near an LLP. Scoring counts all held-out events before applying L1 and the fiducial signal selection. Its LLP-matched efficiency differs from the inclusive emulation in the study notebook.
+
+**Training and ROC analysis require Run 4 background samples and their cross sections.** Add them under `samples.background` and `background_xsec` in a custom YAML file. The bundled veto model is inherited from Run 3 and has not been retrained for PU200.
 
 (Uses `calratiotriggerbdt/core/samples.yaml` by default; pass `--config` to override. See `rjbdt fetch --help` for options like `--output-dir`, `--max-events`, `--num-files`, and `--only`.)
-
-By default, fetch reads up to 20,000 events per dataset before the training/validation split. For AOD, this counts events after the ServiceX trigger selection. The configured files can yield fewer events. Use `--max-events N` for a smaller sample. Fetch skips existing datasets, so use a fresh `--output-dir` when rebuilding an older sample.
-
-Every jet is written regardless of whether it would pass the trigger's GEV/CalRatio cuts - `passes_gev`/`passes_calratio` are kept as columns so those cuts can be applied (or changed) downstream without re-fetching.
 
 Once fetching is done, every run also writes a fetch report by default: it scans every dataset's output parquet in `output_dir` (not just what this run just fetched - so previously-skipped datasets are included too), summarizes each one (event/jet counts, signal/background split, GEV/CalRatio pass counts, sanity-check warnings), and writes a single self-contained HTML report with signal-vs-background histograms - one section per dataset, plus an aggregate section across every dataset found. Writes `pages/fetch_report.html` by default; pass `--report-path`/`-r` for a different location, or `--no-report` to skip it entirely.
 
@@ -63,16 +63,15 @@ Defaults to the fetch default output directory; pass a path to target a differen
 
 ## `rjbdt test` - score the veto BDT on held-out data
 
-Results excludes training events by dataset DID, run number and event number. Point `--training-dir` to the fetch output used for the model (default `training_data/` or the configured `output_dir`). New fetch metadata records every reserved event. Older fetches exclude all IDs represented in the training parquet and verify its row count against the metadata. By default, results scores every eligible event in every available file. Use `--limited-events` to take up to 10,000 eligible events per dataset in sorted file order. The ROC dropdown opens on all datasets combined. Choose a signal dataset to compare it with the combined background, or a background dataset to compare it with the combined signal. Each ROC includes the corresponding current-trigger operating point.
+Scoring excludes training events by dataset DID, run number and event number. Point `--training-dir` to the fetch output used for the model (default `training_data/` or the configured `output_dir`). New fetch metadata records every reserved event. Older fetches exclude all IDs represented in the training parquet and verify its row count against the metadata. By default, the command scores every eligible event in every available file. Use `--limited-events` to take up to 10,000 eligible events per dataset in sorted file order. With signal alone, the report plots efficiency versus the BDT threshold alongside the baseline track veto. With background, the ROC dropdown opens on all datasets combined. Choose a signal dataset to compare it with the combined background, or a background dataset to compare it with the combined signal. Each ROC includes the corresponding current-trigger operating point.
 
 ```bash
 rjbdt test
 rjbdt test --limited-events
 ```
 
-The default config ships with its AOD file lists. Fetch requests two files per signal dataset and 50, 24 and four files for JZ1, JZ2 and JZ3 respectively. The bounded results run multiplies these limits by three, capped at the available inputs.
 
-Running `rjbdt test` uses all held-out events by default. Each dataset selection shows a full-trigger ROC (all held-out events in the denominator) and an after-preselection ROC (events passing the seed, with a fiducial LLP required for signal). Both use the same passing events and show the current trigger. The “All datasets except JZ1” option shows both ROCs with all contributing signal datasets.
+With both classes available, each dataset selection shows a full-trigger ROC (all held-out events in the denominator) and an after-preselection ROC (events passing the seed, with a fiducial LLP required for signal). Both use the same passing events and show the current trigger. The “All datasets except JZ1” option shows both ROCs with all contributing signal datasets.
 
 The scoring query retains generator weights, event IDs and the preselection decision for both classes, including LLP truth for signal failing the seed. Training IDs are excluded before counting either denominator. Each JZ slice is normalized using its inclusive held-out generator weight and expected yield. Its selected yield therefore includes the preselection fraction once. Signal datasets contribute equally in each view. Selected-only checkpoints lack the inclusive signal denominator. Dual-ROC runs use a separate checkpoint directory.
 
@@ -103,5 +102,5 @@ pytest
 Merge requests and the default branch run the offline suite with `pytest -m "not servicex"`.
 
 To run the live ServiceX integration test locally, use `pytest -m servicex` with your
-usual ServiceX credentials. The test queries one JZ0 file, compares the fetched parquet
+usual ServiceX credentials. The test queries one PU200 signal file, compares the fetched parquet
 with the ServiceX output, and writes plots to `test-output/servicex_vs_parquet/`.

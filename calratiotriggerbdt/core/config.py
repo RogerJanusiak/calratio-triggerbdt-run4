@@ -4,19 +4,16 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Optional
 
-import typer
 import yaml
 
 
 DEFAULT_MODEL_PATH = (
     Path(__file__).resolve().parents[3]
-    / "calratio-trackbdt/models/track_pileup_xgb.json"
+    / "calratio-trackbdt-run4/models/track_pileup_xgb.json"
 )
 DEFAULT_OUTPUT_DIR = Path("training_data")
 DEFAULT_CONFIG_FILE = Path(__file__).resolve().parent / "samples.yaml"
 DEFAULT_VETO_MODEL_PATH = Path("models/veto_bdt_xgb.json")
-
-TRUTH_JET_CONTAINER = "AntiKt4TruthJets"
 
 
 @dataclass(frozen=True)
@@ -25,7 +22,7 @@ class InputContainers:
     tracks: str
     llps: str
     primary_vertices: str = "PrimaryVertices"
-    truth_jets: Optional[str] = TRUTH_JET_CONTAINER
+    truth_jets: Optional[str] = None
 
     @property
     def truth_jet_source(self) -> str:
@@ -37,32 +34,12 @@ class InputContainers:
         return -1.0 if self.truth_jets else 1.0e30
 
 
-INPUT_CONTAINERS: dict[str, InputContainers] = {
-    "daod": InputContainers(
-        jets="AntiKt4EMTopoJets",
-        tracks="InDetTrackParticles",
-        llps="TruthBSMWithDecayParticles",
-    ),
-    "aod": InputContainers(
-        jets="HLT_AntiKt4EMTopoJets_subjesIS",
-        tracks="HLT_IDTrack_FS_FTF",
-        llps="TruthParticles",
-        truth_jets=None,
-    ),
-}
-INPUT_FORMATS = tuple(INPUT_CONTAINERS)
-DEFAULT_INPUT_FORMAT = "aod"
-DEFAULT_AOD_TRIGGER = "HLT_j0_L1jJ160"
+AOD_CONTAINERS = InputContainers(
+    jets="HLT_AntiKt4EMTopoJets_nojcalib",
+    tracks="HLT_IDTrack_FS_FTF",
+    llps="TruthParticles",
+)
 MISSING_JET_WIDTH = -999.0
-
-
-def normalize_input_format(value: str) -> str:
-    fmt = str(value).strip().lower()
-    if fmt not in INPUT_CONTAINERS:
-        raise ValueError(
-            f"Unknown input_format {value!r}; expected one of {', '.join(INPUT_FORMATS)}"
-        )
-    return fmt
 
 _SPECIAL_KEYS = {"samples", "num_files_overrides", "signal", "background", "file_lists", "file_lists_file"}
 
@@ -73,8 +50,9 @@ class FetchConfig:
     signal: list[str] = field(default_factory=list)
     background: list[str] = field(default_factory=list)
 
-    input_format: str = DEFAULT_INPUT_FORMAT
-    trigger: Optional[str] = DEFAULT_AOD_TRIGGER
+    seed_ctp_id: int = 148
+    seed_menu_smk: int = 167914670
+    seed_name: str = "L1_jJ160"
     jet_container: Optional[str] = None
     jet_pt_min: float = 30.0
     calratio_log_ratio_cut: float = 1.2
@@ -103,18 +81,15 @@ class FetchConfig:
 
     def __post_init__(self):
         self.output_dir = Path(self.output_dir)
-        self.input_format = normalize_input_format(self.input_format)
+        if self.seed_ctp_id < 0 or self.seed_menu_smk < 0:
+            raise ValueError("Expected nonnegative L1 CTP ID and menu SMK")
 
     @property
     def containers(self) -> InputContainers:
-        base = INPUT_CONTAINERS[self.input_format]
+        base = AOD_CONTAINERS
         if self.jet_container:
             return replace(base, jets=self.jet_container)
         return base
-
-    @property
-    def active_trigger(self) -> Optional[str]:
-        return (self.trigger or None) if self.input_format == "aod" else None
 
     def datasets(self) -> list[tuple[str, bool]]:
         return [(d, True) for d in self.signal] + [(d, False) for d in self.background]
@@ -126,13 +101,6 @@ class FetchConfig:
 def set_logging(verbosity: int) -> None:
     levels = (logging.WARNING, logging.INFO, logging.DEBUG)
     logging.basicConfig(level=levels[min(verbosity, 2)], format="%(message)s", force=True)
-
-
-def select_input_format(config: FetchConfig, daod: bool) -> None:
-    if daod:
-        config.input_format = "daod"
-    elif config.input_format == "daod":
-        raise typer.BadParameter("This config selects DAOD. Pass --daod to use it.")
 
 
 def validate_output_dir(output_dir: Path) -> None:

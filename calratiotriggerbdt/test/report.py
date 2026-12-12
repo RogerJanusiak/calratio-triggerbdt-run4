@@ -76,10 +76,12 @@ def build_summary_rows(scan: dict) -> list[tuple[str, str]]:
             f"{current_trigger_signal_efficiency[0]:.4%} +/- {current_trigger_signal_efficiency_error[0]:.4%}",
         ),
     ]
+    if scan["current_trigger_background"].total_weight <= 0:
+        rows[0] = ("Background acceptance", "No selected background events available")
     if scan.get("preselection_trigger") and scan["inclusive_background_yield"] > 0:
         full_acceptance = scan["current_trigger_background"].fired_weight[0] / scan["inclusive_background_yield"]
         rows.extend([
-            ("Background preselection", f'{scan["preselection_trigger"]}, matched jet pT ≥ 30 GeV'),
+            ("Background preselection", scan["preselection_trigger"]),
             ("Background acceptance including preselection (scored datasets)", f"{100 * full_acceptance:.5g}%"),
         ])
     full_signal, full_signal_error = scan["full_trigger"]["current_trigger_signal"].efficiency()
@@ -87,8 +89,7 @@ def build_summary_rows(scan: dict) -> list[tuple[str, str]]:
     window = "All eligible events" if scan["all_events"] else "Up to 10,000 eligible events per dataset"
     rows.append(("Held-out sample", window + ", excluding fetch-reserved training IDs by dataset, run and event."))
     fid = scan["fiducial"]
-    seed = (f'a ≥30 GeV jet matched to {scan["preselection_trigger"]}'
-            if scan["preselection_trigger"] else "no trigger preselection")
+    seed = scan["preselection_trigger"] or "no trigger preselection"
     rows.append(("Signal efficiency definition",
                  f"The full-trigger denominator includes all held-out signal events. The after-preselection "
                  f"denominator requires {seed} and at least one LLP with "
@@ -102,6 +103,8 @@ def build_summary_rows(scan: dict) -> list[tuple[str, str]]:
 def render_report(scan, report_path: Path):
     options = []
     panels = []
+    signal_only = not any(not item[0] for item in scan["per_dataset"].values())
+    heading = "Signal efficiency by BDT threshold" if signal_only else "Event-level ROC"
 
     def plot(view, did, stage, background_override=None):
         signal, background = view["veto_signal"], view["veto_background"]
@@ -114,6 +117,20 @@ def render_report(scan, report_path: Path):
                 background, current_background = veto, current
         if background_override is not None:
             background, current_background = background_override
+        if signal_only and signal.total_weight > 0:
+            fig = Figure(figsize=(8, 5))
+            ax = fig.subplots()
+            efficiency, error = signal.efficiency()
+            cuts = scan["score_cuts"]
+            ax.plot(cuts, efficiency, label="Veto BDT")
+            ax.fill_between(cuts, efficiency - error, efficiency + error, alpha=0.2)
+            ax.axhline(current_signal.efficiency()[0][0], linestyle="--", color="tab:orange",
+                       label="CalRatio track veto")
+            ax.set(xlabel="Minimum BDT score", ylabel="Signal efficiency", title=stage)
+            ax.set_ylim(bottom=0)
+            ax.yaxis.set_major_formatter(PercentFormatter(xmax=1))
+            ax.legend()
+            return f'<figure><img src="{figure_to_data_uri(fig)}" alt="{stage} signal efficiency"></figure>'
         if signal.total_weight <= 0 or background.total_weight <= 0:
             return f"<p>{stage} ROC requires positive signal and background totals.</p>"
         conditional = stage == "After preselection"
@@ -143,7 +160,8 @@ def render_report(scan, report_path: Path):
         hidden = "" if key == 0 else " hidden"
         panels.append(f'<div data-roc-panel="{key}"{hidden}><p>{html.escape(description)}</p>{images}</div>')
 
-    add_panel("All datasets", "All contributing signal and background datasets.")
+    add_panel("All datasets", "Signal only. Background acceptance is unavailable."
+              if signal_only else "All contributing signal and background datasets.")
     if "background_without_jz1" in scan:
         add_panel("All datasets except JZ1",
                   "All contributing signals, with JZ1 excluded from background acceptance.", without_jz1=True)
@@ -157,9 +175,9 @@ def render_report(scan, report_path: Path):
         else:
             description = (f"{did} against all contributing backgrounds." if is_signal
                            else f"All contributing signals against {did}.")
-            add_panel(label, description, did)
+            add_panel(label, did if signal_only else description, did)
 
-    section = (f'<section class="card"><h2>Event-level ROC</h2>'
+    section = (f'<section class="card"><h2>{heading}</h2>'
                f'<label for="roc-dataset">Dataset </label><select id="roc-dataset">{"".join(options)}</select>'
                f'{"".join(panels)}'
                """<script>

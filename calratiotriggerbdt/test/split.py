@@ -6,6 +6,7 @@ import pyarrow.parquet as pq
 import uproot
 
 from calratiotriggerbdt.core.config import sanitize_for_filename
+from calratiotriggerbdt.core.processing import seed_mask
 
 
 class MissingTrainingMetadata(FileNotFoundError):
@@ -50,7 +51,7 @@ def heldout_files(files, directory, dataset, all_events, *, include_unselected=F
                 columns.append("passedPreselection")
             ids = tree.arrays(columns, library="np")
         if "passedPreselection" in columns:
-            candidates = np.flatnonzero(ids["passedPreselection"])
+            candidates = np.flatnonzero(seed_mask(ids["passedPreselection"]))
         else:
             candidates = np.arange(len(ids["runNumber"]))
         pairs = zip(ids["runNumber"][candidates].tolist(), ids["eventNumber"][candidates].tolist())

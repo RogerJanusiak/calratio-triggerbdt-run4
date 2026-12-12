@@ -4,7 +4,7 @@ from typing import Optional
 import typer
 from rich.progress import track
 
-from calratiotriggerbdt.core.config import DEFAULT_CONFIG_FILE, select_input_format, set_logging
+from calratiotriggerbdt.core.config import DEFAULT_CONFIG_FILE, set_logging
 
 from .clear import clear
 
@@ -25,6 +25,8 @@ def run_plan(plan, n_total: int, config, model) -> tuple[int, int, int]:
     results = deliver_all(samples, config)
     for item in track(plan, description="Processing datasets"):
         try:
+            if not results[item.name]:
+                raise ValueError("ServiceX returned no files")
             count = run_fetch(item.dataset, results[item.name], item.info, config, str(item.output), model=model)
             total_jets += count
             n_ok += 1
@@ -55,7 +57,6 @@ def fetch(
     num_files: Optional[int] = typer.Option(
         None, "--num-files", "-f", help="Override limits.num_files from the config"
     ),
-    daod: bool = typer.Option(False, "--daod", help="Use DAOD offline containers."),
     only: Optional[str] = typer.Option(
         None,
         "--only",
@@ -92,7 +93,6 @@ def fetch(
 
     if output_dir is not None:
         config.output_dir = output_dir
-    select_input_format(config, daod)
     if max_events is not None:
         config.max_events = max_events
     if num_files is not None:
@@ -110,7 +110,7 @@ def fetch(
     if not config.track_model.exists():
         raise FileNotFoundError(f"Track-pileup model not found: {config.track_model}")
 
-    print(f"Fetching {config.input_format.upper()} jets from {config.containers.jets}")
+    print(f"Fetching Run 4 AOD jets from {config.containers.jets}")
     model = load_track_model(config.track_model)
     plan, n_skip = build_fetch_plan(datasets, config)
     print(f"{len(plan)} to fetch, {n_skip} already fetched (skipped)")
@@ -124,6 +124,9 @@ def fetch(
         outcome = write_check_report(config.output_dir, report_path, config.background_xsec, config.luminosity_fb)
         if outcome is not None:
             print(f"{report_path}: {outcome[0]} datasets, {outcome[1]} warnings")
+
+    if n_fail:
+        raise typer.Exit(code=1)
 
 
 if __name__ == "__main__":

@@ -71,6 +71,8 @@ def _fake_rows():
     return ak.Array({
         "passedPreselection": [True, True, True],
         "mcEventWeight": np.array([1.0, 2.0, 3.0]),
+        "jet_emf": [[0.1], [0.1], [0.1, 0.2]],
+        "track_pt": [[3.0], [4.0], [2.0]],
         "jet_pt": [[10.0], [40.0], [20.0, 50.0]],
         "truth_jet_pt": [[12.0], [45.0], [22.0, 55.0]],
     })
@@ -426,3 +428,22 @@ def test_veto_score_uses_vector_pt_and_eta_properties():
     assert matrix.feature_names[:2] == ["jet_pt", "jet_eta"]
     np.testing.assert_allclose(matrix.get_data().toarray()[:, :2], [[50., 0.], [5., 0.]])
     np.testing.assert_allclose(scored.bdt_score.to_list(), [[0.8, 0.2]])
+
+
+def test_signal_only_report_shows_thresholds_instead_of_empty_roc(tmp_path):
+    from calratiotriggerbdt.test.report import render_report
+
+    signal, current = WeightedCounter(2), WeightedCounter()
+    signal.add([1., 1.], [[True, True], [True, False]])
+    current.add([1., 1.], [[False, True]])
+    scan = dict(veto_signal=signal, veto_background=WeightedCounter(2),
+                current_trigger_signal=current, current_trigger_background=WeightedCounter(),
+                signal_datasets=["sig"], dataset_status={"sig": "Scored"},
+                per_dataset={"sig": (True, current, signal)}, score_cuts=np.array([0.2, 0.7]),
+                preselection_trigger="L1_jJ160", inclusive_background_yield=0, all_events=True,
+                fiducial=dict(lxy_min=0, lxy_max=1, pt_min=0, abs_eta_max=1, matched_jet_delta_r=0.4))
+    scan["full_trigger"] = scan.copy()
+    path = tmp_path / "signal.html"
+    render_report(scan, path)
+    assert "Signal efficiency by BDT threshold" in path.read_text()
+    assert 'alt="Full trigger signal efficiency"' in path.read_text()

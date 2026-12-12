@@ -1,0 +1,81 @@
+import pytest
+
+from calratiotriggerbdt.core.config import FetchConfig
+from calratiotriggerbdt.fetch.query import build_query
+from calratiotriggerbdt.test.queries import get_full_query
+
+
+@pytest.mark.parametrize("signal", [True, False])
+def test_run4_aod_selection(signal):
+    config = FetchConfig()
+    selection = build_query(config, signal).generate_selection_string()
+    assert selection == get_full_query(config, signal).generate_selection_string()
+    for expected in ("HLT_AntiKt4EMTopoJets_nojcalib", "HLT_IDTrack_FS_FTF",
+                     "l1_tav_decision 148 167914670", "xTrigDecision", "passedPreselection"):
+        assert expected in selection
+    assert ("llp_Lxy" in selection) == signal
+    assert "TrigDecisionTool" not in selection
+
+
+def test_menu_and_container_override():
+    config = FetchConfig(seed_ctp_id=42, seed_menu_smk=1234, jet_container="OtherJets")
+    selection = build_query(config, True).generate_selection_string()
+    assert "l1_tav_decision 42 1234" in selection
+    assert "OtherJets" in selection
+
+
+def test_missing_width_becomes_nan():
+    import awkward as ak
+    import numpy as np
+    from calratiotriggerbdt.core.config import MISSING_JET_WIDTH
+    from calratiotriggerbdt.core.processing import build_jets
+
+    chunk = ak.Array({"jet_pt": [[40.0]], "jet_eta": [[0.1]], "jet_phi": [[0.2]],
+                      "jet_timing": [[1.0]], "jet_width": [[MISSING_JET_WIDTH]], "jet_emf": [[0.1]]})
+    assert np.isnan(ak.to_numpy(ak.flatten(build_jets(chunk).width))[0])
+
+
+def test_aod_has_no_truth_jet_container_so_the_stream_is_always_empty():
+    c = FetchConfig().containers
+
+    assert c.truth_jets is None
+    assert c.truth_jet_source == c.jets  # nothing new is requested from the file
+    assert c.truth_jet_pt_floor > 1e20  # no jet can pass, so truth_jet_pt is []
+
+
+def test_training_and_scoring_use_disjoint_inclusive_windows(tmp_path, monkeypatch):
+    import awkward as ak
+    import numpy as np
+    import uproot
+
+    from calratiotriggerbdt.core.config import DEFAULT_CONFIG_FILE, load_config, parse_dataset, sanitize_for_filename
+    from calratiotriggerbdt.fetch.driver import run_fetch
+    from calratiotriggerbdt.test import veto_emulation
+    from calratiotriggerbdt.test.scan import _score_file
+    from calratiotriggerbdt.test.split import heldout_files
+    from tests.fetch.test_processing import make_full_chunk, load_tiny_track_model
+
+    cfg = load_config(DEFAULT_CONFIG_FILE)
+    cfg.max_events = 2
+    dataset = cfg.signal[0]
+    path = tmp_path / "input.root"
+    data = ak.concatenate([make_full_chunk(True)] * 4)
+    data["jet_width"] = ak.full_like(data.jet_pt, -999.)
+    data["truth_jet_pt"] = data.jet_pt[:, :0]
+    data["eventNumber"] = [1, 2, 3, 4]
+    data["passedPreselection"] = [0, 1, 1, 0]
+    with uproot.recreate(path) as f:
+        f.mktree("atlas_xaod_tree", {k: data[k] for k in data.fields})
+
+    model = load_tiny_track_model()
+    output = tmp_path / (sanitize_for_filename(dataset) + ".parquet")
+    assert run_fetch(dataset, [path], parse_dataset(dataset, True), cfg, str(output), model) == 2
+    assert ak.from_parquet(next(tmp_path.glob("*.parquet"))).eventNumber.tolist() == [2, 2]
+
+    [(file, entries)] = heldout_files([path], tmp_path, dataset, True, include_unselected=True)
+    assert entries.tolist() == [2, 3]
+    monkeypatch.setattr(veto_emulation, "_track_model", model)
+    monkeypatch.setattr(veto_emulation, "_veto_bdt", None)
+    result = _score_file(dataset, True, file, entries, True, np.array([0.5]), cfg)
+    assert result["inclusive_count"] == 2
+    assert result["event_count"] == 1

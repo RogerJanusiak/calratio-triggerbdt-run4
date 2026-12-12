@@ -1,54 +1,23 @@
+# PU200 validation sample from the Run 4 CalRatio efficiency notebook.
+# The dataset key is a local label for the explicit file list.
 samples:
-
   signal:
-    - user.rjanusia:user.rjanusia.crbdt.02.train.mH1000_mS275_ct2399.20261105_172914_AOD.crbdt.02.train.mH1000_mS275_ct2399.pool.root
-    - user.rjanusia:user.rjanusia.crbdt.02.train.mH1000_mS275_ct4328.20261105_172914_AOD.crbdt.02.train.mH1000_mS275_ct4328.pool.root
-    - user.rjanusia:user.rjanusia.crbdt.02.train.mH1000_mS475_ct6039.20261105_172914_AOD.crbdt.02.train.mH1000_mS475_ct6039.pool.root
-    - user.rjanusia:user.rjanusia.crbdt.02.train.mH125_mS35_ct2630.20261105_172914_AOD.crbdt.02.train.mH125_mS35_ct2630.pool.root
-    - user.rjanusia:user.rjanusia.crbdt.02.train.mH125_mS55_ct5320.20261105_172914_AOD.crbdt.02.train.mH125_mS55_ct5320.pool.root
-    - user.rjanusia:user.rjanusia.crbdt.02.train.mH1500_mS275_ct1360.20261105_172914_AOD.crbdt.02.train.mH1500_mS275_ct1360.pool.root
-    - user.rjanusia:user.rjanusia.crbdt.02.train.mH1500_mS475_ct2800.20261105_172914_AOD.crbdt.02.train.mH1500_mS475_ct2800.pool.root
-    - user.rjanusia:user.rjanusia.crbdt.02.train.mH1500_mS700_ct7700.20261105_172914_AOD.crbdt.02.train.mH1500_mS700_ct7700.pool.root
-    - user.rjanusia:user.rjanusia.crbdt.02.train.mH2000_mS475_ct1900.20261105_172914_AOD.crbdt.02.train.mH2000_mS475_ct1900.pool.root
-    - user.rjanusia:user.rjanusia.crbdt.02.train.mH2000_mS50_ct190.20261105_172914_AOD.crbdt.02.train.mH2000_mS50_ct190.pool.root
-    - user.rjanusia:user.rjanusia.crbdt.02.train.mH2000_mS700_ct3400.20261105_172914_AOD.crbdt.02.train.mH2000_mS700_ct3400.pool.root
-    - user.rjanusia:user.rjanusia.crbdt.02.train.mH400_mS100_ct1610.20261105_172914_AOD.crbdt.02.train.mH400_mS100_ct1610.pool.root
-    - user.rjanusia:user.rjanusia.crbdt.02.train.mH600_mS150_ct1840.20261105_172914_AOD.crbdt.02.train.mH600_mS150_ct1840.pool.root
-    - user.rjanusia:user.rjanusia.crbdt.02.train.mH600_mS150_ct3310.20261105_172914_AOD.crbdt.02.train.mH600_mS150_ct3310.pool.root
+    - run4.537850.mH1000_mS475_ct6039
+  background: []
 
-  background:
-    - user.rjanusia:user.rjanusia.crbdt.02.train.JZ1.20261105_175156_AOD.crbdt.02.train.JZ1.pool.root
-    - user.rjanusia:user.rjanusia.crbdt.02.train.JZ2.20261105_175259_AOD.crbdt.02.train.JZ2.pool.root
-    - user.rjanusia:user.rjanusia.crbdt.02.train.JZ3.20261105_175359_AOD.crbdt.02.train.JZ3.pool.root
-
-file_lists_file: aod_files.json.gz
-
-luminosity_fb: 1.0
-
-background_xsec:
-  801166:  # JZ1
-    tag: JZ1
-    cross_section_pb: 93900000000.0
-    filter_efficiency: 0.0351414
-    k_factor: 1.0
-  801167:  # JZ2
-    tag: JZ2
-    cross_section_pb: 2582600000.0
-    filter_efficiency: 0.01006532
-    k_factor: 1.0
-  801168:  # JZ3
-    tag: JZ3
-    cross_section_pb: 28528000.0
-    filter_efficiency: 0.01190834
-    k_factor: 1.0
-  801169:  # JZ4
-    tag: JZ4
-    cross_section_pb: 280140.0
-    filter_efficiency: 0.01374964
-    k_factor: 1.0
-
-num_files: 2
-num_files_overrides:
-  user.rjanusia:user.rjanusia.crbdt.02.train.JZ1.20261105_175156_AOD.crbdt.02.train.JZ1.pool.root: 50
-  user.rjanusia:user.rjanusia.crbdt.02.train.JZ2.20261105_175259_AOD.crbdt.02.train.JZ2.pool.root: 24
-  user.rjanusia:user.rjanusia.crbdt.02.train.JZ3.20261105_175359_AOD.crbdt.02.train.JZ3.pool.root: 4
+seed_name: L1_jJ160
+seed_ctp_id: 148
+seed_menu_smk: 167914670
+num_files: 1
+file_lists:
+  run4.537850.mH1000_mS475_ct6039:
+    - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/09/c6/AOD.52705570._000211.pool.root.1\
+    - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/da/84/AOD.52705570._000087.pool.root.1\
+    - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/a3/b4/AOD.52705570._000003.pool.root.1\
+    - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/12/d8/AOD.52705570._000285.pool.root.1\
+    - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/0a/70/AOD.52705570._000122.pool.root.1\
+    - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/08/9b/AOD.52705570._000189.pool.root.1\
+    - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/07/de/AOD.52705570._000265.pool.root.1\
+    - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/d8/67/AOD.52705570._000088.pool.root.1\
+    - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/1c/9f/AOD.52705570._000001.pool.root.1\
+    - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/ea/0a/AOD.52705570._000009.pool.root.1\

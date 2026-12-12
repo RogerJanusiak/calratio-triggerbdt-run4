@@ -11,7 +11,7 @@ import numpy as np
 import vector
 
 from calratiotriggerbdt.core.config import FetchConfig, parse_dataset
-from calratiotriggerbdt.core.processing import jets_near_llps, leading_truth_jet_pt, llp_fiducial_mask
+from calratiotriggerbdt.core.processing import seeded_events, jets_near_llps, leading_truth_jet_pt, llp_fiducial_mask
 from calratiotriggerbdt.core.weighting import expected_background_yield
 
 import calratiotriggerbdt.test.base_emulation as base_emulation
@@ -155,14 +155,10 @@ def _score_file(
         inclusive_count += len(rows)
         raw_sum_of_weights += weights.sum()
         inclusive_weight_sq += np.dot(weights, weights)
+        rows = seeded_events(rows)
         if is_signal:
             has_fiducial_llp = ak.to_numpy(ak.any(llp_fiducial_mask(rows, config), axis=1))
             rows = rows[has_fiducial_llp]
-        if "passedPreselection" in rows.fields:
-            # ServiceX may serialize boolean decisions as numeric 0/1 values.
-            rows = rows[rows.passedPreselection == 1]
-        elif config.active_trigger:
-            raise ValueError("Inclusive results require passedPreselection. Refresh the ServiceX scoring inputs.")
         if not len(rows):
             continue
         event_count += len(rows)
@@ -410,6 +406,6 @@ def _combine_datasets(config, score_cuts, datasets, partial, *, full_trigger):
         "display_cut_index": int(np.argmin(np.abs(np.asarray(score_cuts) - 0.75))),
         "per_dataset": per_dataset,
         "fiducial": _llp_fiducial_params(config),
-        "preselection_trigger": config.active_trigger,
+        "preselection_trigger": config.seed_name,
         "inclusive_counts": {dataset: partial[name]["inclusive_count"] for name, (dataset, _) in datasets.items()},
     }

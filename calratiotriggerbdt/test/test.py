@@ -5,7 +5,7 @@ import numpy as np
 import typer
 from rich.progress import BarColumn, MofNCompleteColumn, Progress, TimeElapsedColumn
 
-from calratiotriggerbdt.core.config import DEFAULT_CONFIG_FILE, DEFAULT_VETO_MODEL_PATH, select_input_format, set_logging
+from calratiotriggerbdt.core.config import DEFAULT_CONFIG_FILE, DEFAULT_VETO_MODEL_PATH, set_logging
 
 app = typer.Typer()
 
@@ -24,7 +24,6 @@ def test(
         DEFAULT_CONFIG_FILE, "--config", "-c", exists=True,
         help="YAML config listing the signal/background datasets (defaults to calratiotriggerbdt/core/samples.yaml)",
     ),
-    daod: bool = typer.Option(False, "--daod", help="Use DAOD offline containers."),
     training_dir: Optional[Path] = typer.Option(None, "--training-dir", help="Fetch outputs used to train this model."),
     veto_model: Path = typer.Option(
         DEFAULT_VETO_MODEL_PATH, "--model", "-m",
@@ -81,7 +80,7 @@ def test(
             raise typer.BadParameter(
                 f"Track-pileup model not found: {veto_emulation.track_model_path}\n"
                 "It is expected alongside this checkout, at "
-                "../calratio-trackbdt/models/track_pileup_xgb.json",
+                "../calratio-trackbdt-run4/models/track_pileup_xgb.json",
                 param_hint="track model",
             )
 
@@ -89,7 +88,6 @@ def test(
         veto_emulation._veto_bdt = None
 
     config = load_config(config_file)
-    select_input_format(config, daod)
     if training_dir is not None:
         config.output_dir = training_dir
     if checkpoint_dir is None:
@@ -107,8 +105,8 @@ def test(
             num_files_overrides={d: n * num_files_multiplier for d, n in config.num_files_overrides.items()},
         )
 
-    print(f"Fetching {config.input_format.upper()} inputs from {len(config.datasets())} datasets")
-    delivered = queries.deliver_all(queries.build_samples(config), config)
+    print(f"Fetching Run 4 AOD inputs from {len(config.datasets())} datasets")
+    delivered = queries.deliver_all(queries.build_samples(config), config, fail_if_incomplete=True)
     print(f"Delivered {len(delivered)} datasets")
 
     if fetch_only:

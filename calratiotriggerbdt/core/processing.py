@@ -18,6 +18,23 @@ LABEL = "signal"
 TRACK_SCORE_FEATURES = ["pt", "phi", "eta", "d0", "qOverP", "delta_z0", "theta"]
 
 
+def seed_mask(decisions):
+    if not np.all((decisions == 0) | (decisions == 1)):
+        raise ValueError("Unexpected L1 menu SMK or missing TAV bit")
+    return decisions == 1
+
+
+def seeded_events(events):
+    if "passedPreselection" not in events.fields:
+        raise ValueError("Run 4 inputs require passedPreselection. Refresh the ServiceX inputs.")
+    selected = events[seed_mask(events.passedPreselection)]
+    if ak.any(ak.num(selected.jet_pt) == 0) or ak.any(ak.num(selected.track_pt) == 0):
+        raise ValueError("Missing HLT jets or tracks in an L1-passing event")
+    if not ak.all(np.isfinite(selected.jet_emf)):
+        raise ValueError("Nonfinite EMFrac in an L1-passing event")
+    return selected
+
+
 def iter_chunks(files, config: FetchConfig, dataset: str):
     max_events = config.max_events
     seen = 0
