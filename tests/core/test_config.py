@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from calratiotriggerbdt.core.config import (
+    DEFAULT_CONFIG_FILE,
     FetchConfig,
     build_fetch_plan,
     jz_index,
@@ -11,6 +12,10 @@ from calratiotriggerbdt.core.config import (
     sanitize_for_filename,
     validate_output_dir,
 )
+
+
+def test_default_training_event_limit():
+    assert load_config(DEFAULT_CONFIG_FILE).max_events == 5_000
 
 
 def test_datasets_returns_signal_true_then_background_false():

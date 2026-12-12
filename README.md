@@ -29,11 +29,11 @@ Reads a YAML config listing signal/background datasets, submits them to ServiceX
 rjbdt fetch -v
 ```
 
-The default [sample list](calratiotriggerbdt/core/samples.yaml) uses the ten PU200 signal files from the Run 4 efficiency study (DSID 537850). Fetch reserves the first file by default. The full scoring run reads all ten and excludes the reserved events. Use a fresh output directory and checkpoints for a new input sample or menu.
+The default [sample list](calratiotriggerbdt/core/samples.yaml) uses the ten PU200 signal files from the Run 4 efficiency study (DSID 537850). By default, fetch reads only the first file. The full scoring run reads all ten and excludes the reserved events. Use a fresh output directory and checkpoints for a new input sample or menu.
 
 Both commands use [the same inclusive query](calratiotriggerbdt/core/aod.py). It reads uncalibrated `HLT_AntiKt4EMTopoJets_nojcalib`, `HLT_IDTrack_FS_FTF`, primary vertices and signal truth. Jet width is unavailable and becomes NaN. The recorded `L1_jJ160` after-veto decision uses CTP ID 148 and menu SMK 167914670. Check `seed_name`, `seed_ctp_id` and `seed_menu_smk` against the embedded menu before changing samples. Only the numeric settings select the bit.
 
-Fetch reserves the first 20,000 input events at most per dataset, including L1 failures, then builds features for seeded events. Signal jets must be near an LLP. Scoring counts all held-out events before applying L1 and the fiducial signal selection. Its LLP-matched efficiency differs from the inclusive emulation in the study notebook.
+By default, fetch reserves up to the first 5,000 input events per dataset for training and validation, including L1 failures, then builds features for seeded events. Signal jets must be near an LLP. Scoring counts all held-out events before applying L1 and the fiducial signal selection. Its LLP-matched efficiency differs from the inclusive emulation in the study notebook.
 
 **Training and ROC analysis require Run 4 background samples and their cross sections.** Add them under `samples.background` and `background_xsec` in a custom YAML file. The bundled veto model is inherited from Run 3 and has not been retrained for PU200.
 
