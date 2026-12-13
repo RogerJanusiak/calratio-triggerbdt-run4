@@ -22,12 +22,19 @@ def run_plan(plan, n_total: int, config, model) -> tuple[int, int, int]:
         return 0, 0, 0
 
     samples = [build_sample(item.name, item.dataset, item.is_signal, config) for item in plan]
-    results = deliver_all(samples, config)
+    results = deliver_all(samples, config, fail_if_incomplete=True)
     for item in track(plan, description="Processing datasets"):
         try:
             if not results[item.name]:
                 raise ValueError("ServiceX returned no files")
-            count = run_fetch(item.dataset, results[item.name], item.info, config, str(item.output), model=model)
+            files = list(results[item.name])
+            if item.dataset in config.file_lists:
+                requested = config.file_lists[item.dataset][:config.num_files_for(item.dataset)]
+                received = len(set(files))
+                if received != len(requested) or len(files) != received:
+                    raise ValueError(f"ServiceX delivered {received}/{len(requested)} distinct files "
+                                     "or returned duplicates. No training data written.")
+            count = run_fetch(item.dataset, files, item.info, config, str(item.output), model=model)
             total_jets += count
             n_ok += 1
             print(f"{item.info.tag}: {count:,} jets")

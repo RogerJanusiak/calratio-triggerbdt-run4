@@ -1,6 +1,7 @@
 """Inclusive Run 4 AOD projection shared by training and evaluation."""
 from dataclasses import dataclass
 
+from func_adl import func_adl_callable
 from func_adl_servicex_xaodr25 import FADLStream, FuncADLQueryPHYS, cpp_float
 from func_adl_servicex_xaodr25.xAOD.eventinfo_v1 import EventInfo_v1
 from func_adl_servicex_xaodr25.xAOD.jet_v1 import Jet_v1
@@ -10,6 +11,27 @@ from func_adl_servicex_xaodr25.xAOD.vertex_v1 import Vertex_v1
 
 from calratiotriggerbdt.core.config import MISSING_JET_WIDTH, FetchConfig
 from calratiotriggerbdt.core.query import l1_tav_decision
+
+
+def _jet_timing_processor(stream, call):
+    # Keep the availability check and the read together in the generated C++.
+    return stream.MetaData({
+        "metadata_type": "add_cpp_function",
+        "name": "jet_timing_or_nan",
+        "include_files": ["xAODJet/Jet.h", "limits"],
+        "arguments": ["input_jet"],
+        "code": [
+            'static const SG::AuxElement::ConstAccessor<float> timingAcc("Timing");',
+            "const float timing = timingAcc.isAvailable(*input_jet) "
+            "? timingAcc(*input_jet) : std::numeric_limits<float>::quiet_NaN();",
+        ],
+        "result_name": "timing",
+        "return_type": "float",
+    }), call
+
+
+@func_adl_callable(_jet_timing_processor)
+def jet_timing_or_nan(input_jet: Jet_v1) -> float: ...
 
 
 @dataclass
@@ -57,7 +79,7 @@ def build_query(config: FetchConfig, is_signal: bool = False):
                 "jet_pt": [j.pt() / 1000.0 for j in e.jets],
                 "jet_eta": [j.eta() for j in e.jets],
                 "jet_phi": [j.phi() for j in e.jets],
-                "jet_timing": [j.getAttribute[cpp_float]("Timing") for j in e.jets],
+                "jet_timing": [jet_timing_or_nan(j) for j in e.jets],
                 "jet_width": [MISSING_JET_WIDTH for j in e.jets],
                 "jet_emf": [j.getAttribute[cpp_float]("EMFrac") for j in e.jets],
 
@@ -100,7 +122,7 @@ def build_query(config: FetchConfig, is_signal: bool = False):
             "jet_pt": [j.pt() / 1000.0 for j in e.jets],
             "jet_eta": [j.eta() for j in e.jets],
             "jet_phi": [j.phi() for j in e.jets],
-            "jet_timing": [j.getAttribute[cpp_float]("Timing") for j in e.jets],
+            "jet_timing": [jet_timing_or_nan(j) for j in e.jets],
             "jet_width": [MISSING_JET_WIDTH for j in e.jets],
             "jet_emf": [j.getAttribute[cpp_float]("EMFrac") for j in e.jets],
 

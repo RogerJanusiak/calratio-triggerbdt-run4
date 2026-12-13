@@ -90,6 +90,9 @@ def run_fetch(dataset: str, files, info: DatasetInfo, config: FetchConfig, outpu
 
     write_chunk(data_queue, output, file_index)
 
+    if config.max_events is not None and event_offset < config.max_events:
+        logging.warning("%s supplied only %d/%d input events. Increase --num-files if available.",
+                        dataset, event_offset, config.max_events)
     write_fetch_metadata(
         output,
         dataset,

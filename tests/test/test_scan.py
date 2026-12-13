@@ -447,3 +447,22 @@ def test_signal_only_report_shows_thresholds_instead_of_empty_roc(tmp_path):
     render_report(scan, path)
     assert "Signal efficiency by BDT threshold" in path.read_text()
     assert 'alt="Full trigger signal efficiency"' in path.read_text()
+
+
+def test_operating_point_uses_background_limit_and_same_cut_in_both_views():
+    from calratiotriggerbdt.test.report import operating_point_rows
+
+    baseline, background, signal = WeightedCounter(), WeightedCounter(3), WeightedCounter(3)
+    baseline.add([1., 2., 1.], [[True, False, False]])
+    background.add([1., 2., 1.], [[True, True, False], [True, False, False], [False]*3])
+    signal.add([1., 1.], [[True, True], [True, False], [False, False]])
+    full = dict(veto_signal=signal, current_trigger_signal=baseline,
+                veto_background=background, current_trigger_background=baseline)
+    scan = dict(full, full_trigger=full, score_cuts=[0.1, 0.4, 0.9], dataset_status={"qcd": "Scored"})
+    rows = dict(operating_point_rows(scan))
+    assert rows["Minimum BDT score meeting the limit"] == "0.4"
+    assert rows["BDT background acceptance"].startswith("25.00000%")
+    assert rows["Full trigger BDT signal efficiency"].startswith("50.000%")
+    assert rows["After preselection BDT signal efficiency"].startswith("50.000%")
+    baseline.fired_weight[:] = 0
+    assert "No measured" in dict(operating_point_rows(scan))["BDT comparison"]

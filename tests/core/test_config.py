@@ -14,8 +14,10 @@ from calratiotriggerbdt.core.config import (
 )
 
 
-def test_default_training_event_limit():
-    assert load_config(DEFAULT_CONFIG_FILE).max_events == 5_000
+def test_default_training_limits():
+    config = load_config(DEFAULT_CONFIG_FILE)
+    assert config.max_events == 5_000
+    assert all(config.num_files_for(did) == 10 for did, _ in config.datasets())
 
 
 def test_datasets_returns_signal_true_then_background_false():
@@ -295,3 +297,12 @@ def test_bundled_aod_config_covers_every_dataset():
     assert set(config.num_files_overrides) <= active
     assert all(config.file_lists[did] and config.num_files_for(did) > 0 for did in active)
     assert not config.output_dir.is_absolute()
+
+
+def test_existing_short_fetch_warns_without_overwriting(tmp_path, caplog):
+    config = FetchConfig(output_dir=tmp_path)
+    (tmp_path / "sample_000.parquet").touch()
+    (tmp_path / "sample_n_events.json").write_text('{"n_events": 2000}')
+    assert build_fetch_plan([("sample", True)], config) == ([], 1)
+    assert "2000/5000" in caplog.text
+    assert "--output-dir" in caplog.text

@@ -1,6 +1,7 @@
 import html
 from pathlib import Path
 
+import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.ticker import PercentFormatter
 
@@ -58,6 +59,48 @@ def build_roc_figure(signal, background, current_signal, current_background, pre
     return fig
 
 
+def operating_point_rows(scan):
+    """Choose a discrete cut from background alone, then use it in both views."""
+    full = scan["full_trigger"]
+    cuts = np.asarray(scan["score_cuts"])
+    background = full["veto_background"]
+    current = full["current_trigger_background"]
+    if not full["veto_signal"].total_weight > 0:
+        return [("BDT comparison", "No held-out signal available.")]
+    rows = []
+    if current.total_weight <= 0 or background.total_weight <= 0:
+        index = int(np.argmin(abs(cuts - 0.75)))
+        rows.append(("BDT reference cut", f"{cuts[index]:.6g} (illustrative only, no background sample)"))
+    else:
+        incomplete = any(requested is not None and received < requested
+                         for received, requested in scan.get("file_coverage", {}).values())
+        if incomplete or any(status != "Scored" for status in scan["dataset_status"].values()):
+            return [("BDT comparison", "Incomplete dataset coverage. No matched cut reported.")]
+        target = current.efficiency()[0][0]
+        if target <= 0:
+            return [("BDT comparison", "No measured positive background acceptance for the current trigger.")]
+        acceptance, error = background.efficiency()
+        allowed = np.flatnonzero(acceptance <= target)
+        if not len(allowed):
+            return [("BDT comparison", "No scanned threshold meets the background limit.")]
+        index = allowed[np.argmin(cuts[allowed])]
+        rows.extend([
+            ("Full-trigger background limit", f"{target:.5%} (current trigger)"),
+            ("Minimum BDT score meeting the limit", f"{cuts[index]:.6g}"),
+            ("BDT background acceptance", f"{acceptance[index]:.5%} ± {error[index]:.5%} "
+             f"({background.fired_count[index]:,} passing events)"),
+        ])
+    for label, view in (("Full trigger", full), ("After preselection", scan)):
+        if view["veto_signal"].total_weight <= 0:
+            continue
+        eff, err = view["veto_signal"].efficiency()
+        baseline = view["current_trigger_signal"].efficiency()[0][0]
+        rows.append((f"{label} BDT signal efficiency",
+                     f"{eff[index]:.3%} ± {err[index]:.3%} "
+                     f"({100 * (eff[index] - baseline):+.3f} percentage points vs current)"))
+    return rows
+
+
 def build_summary_rows(scan: dict) -> list[tuple[str, str]]:
     current_trigger_signal_efficiency, current_trigger_signal_efficiency_error = scan[
         "current_trigger_signal"
@@ -86,6 +129,11 @@ def build_summary_rows(scan: dict) -> list[tuple[str, str]]:
         ])
     full_signal, full_signal_error = scan["full_trigger"]["current_trigger_signal"].efficiency()
     rows.append(("Full-trigger signal efficiency", f"{full_signal[0]:.4%} +/- {full_signal_error[0]:.4%}"))
+    if "score_cuts" in scan:
+        rows.extend(operating_point_rows(scan))
+    if "inclusive_counts" in scan:
+        rows.append(("Held-out event counts", f"{sum(scan['inclusive_counts'].values()):,} inclusive, "
+                     f"{sum(scan['event_counts'].values()):,} after preselection"))
     window = "All eligible events" if scan["all_events"] else "Up to 10,000 eligible events per dataset"
     rows.append(("Held-out sample", window + ", excluding fetch-reserved training IDs by dataset, run and event."))
     fid = scan["fiducial"]

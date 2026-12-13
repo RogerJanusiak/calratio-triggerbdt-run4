@@ -230,6 +230,9 @@ def run_scan(
         checkpoint_dir = Path(checkpoint_dir)
         manifest = checkpoint.manifest_for(score_cuts, all_events, veto_emulation.veto_model_path,
                                            JET_PT_CUT, JET_PT_BINS, _llp_fiducial_params(config))
+        for key, path in (("veto", veto_emulation.veto_model_path), ("track", veto_emulation.track_model_path)):
+            if Path(path).is_file():
+                manifest[f"{key}_model_sha256"] = hashlib.sha256(Path(path).read_bytes()).hexdigest()
     split_hash = hashlib.sha256()
     status = {}
     coverage = {}

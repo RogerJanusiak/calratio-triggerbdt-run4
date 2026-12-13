@@ -1,3 +1,4 @@
+import json
 import logging
 import re
 from dataclasses import dataclass, field, replace
@@ -114,8 +115,6 @@ def _load_file_lists(raw: dict, config_path: Path) -> dict[str, list[str]]:
     file_lists: dict[str, list[str]] = {}
     list_file = raw.get("file_lists_file")
     if list_file:
-        import json
-
         file_path = Path(list_file)
         if not file_path.is_absolute():
             file_path = config_path.parent / file_path
@@ -225,6 +224,13 @@ def build_fetch_plan(
         first_chunk = config.output_dir / f"{stem}_000.parquet"
 
         if config.skip_existing and first_chunk.exists():
+            metadata = config.output_dir / f"{stem}_n_events.json"
+            if config.max_events is not None and metadata.exists():
+                n_events = json.loads(metadata.read_text())["n_events"]
+                if n_events < config.max_events:
+                    logging.warning("Skipping existing %s with only %d/%d events. "
+                                    "Use --output-dir with a fresh directory to refetch.",
+                                    dataset, n_events, config.max_events)
             n_skip += 1
             continue
 

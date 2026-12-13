@@ -144,6 +144,7 @@ def train(
             from .report import render_training_report
 
             summary_rows = [
+                ("Jets from background datasets", f"{report_context['background_rows']:,}"),
                 ("Train rows", f"{report_context['n_train']:,}"),
                 ("Val rows", f"{report_context['n_val']:,}"),
                 ("Background weighted for training", str(weight_background)),
@@ -211,6 +212,10 @@ def _run_training(
             "weight > 0)", n_before - len(df), n_before,
         )
 
+    background_rows = int((~df["is_signal"].astype(bool)).sum())
+    if not background_rows:
+        logger.warning("Signal datasets only. Negative labels are nonfiducial matches. "
+                       "Validation AUC does not measure QCD rejection.")
     event_ids = df[["dsid", "runNumber", "eventNumber"]].drop_duplicates()
     train_ids = event_ids.sample(frac=1 - VAL_FRAC, random_state=RANDOM_STATE)
     val_ids = event_ids.drop(train_ids.index)
@@ -223,7 +228,7 @@ def _run_training(
 
     logger.info(
         "%d train rows, %d val rows (background_weighted=%s for training; "
-        "validation is always cross-section-weighted)",
+        "validation cross-section weights apply only to background datasets)",
         len(train_df), len(val_df), weight_background,
     )
 
@@ -273,6 +278,7 @@ def _run_training(
         "y_val": y_val.to_numpy(),
         "val_scores": model.predict(dval),
         "w_val": w_val.to_numpy(),
+        "background_rows": background_rows,
         "n_train": len(train_df),
         "n_val": len(val_df),
         "scale_pos_weight": scale_pos_weight,

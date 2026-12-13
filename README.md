@@ -29,15 +29,23 @@ Reads a YAML config listing signal/background datasets, submits them to ServiceX
 rjbdt fetch -v
 ```
 
-The default [sample list](calratiotriggerbdt/core/samples.yaml) uses the ten PU200 signal files from the Run 4 efficiency study (DSID 537850). By default, fetch reads only the first file. The full scoring run reads all ten and excludes the reserved events. Use a fresh output directory and checkpoints for a new input sample or menu.
+The default [sample list](calratiotriggerbdt/core/samples.yaml) contains PU200 signal files (DSID 537850). By default, fetch submits the first 10 files to ServiceX (about 500 events each). The event limit applies locally after delivery. The full scoring run reads all listed files and excludes the reserved events. Use a fresh output directory and checkpoints for a new input sample or menu.
 
-Both commands use [the same inclusive query](calratiotriggerbdt/core/aod.py). It reads uncalibrated `HLT_AntiKt4EMTopoJets_nojcalib`, `HLT_IDTrack_FS_FTF`, primary vertices and signal truth. Jet width is unavailable and becomes NaN. The recorded `L1_jJ160` after-veto decision uses CTP ID 148 and menu SMK 167914670. Check `seed_name`, `seed_ctp_id` and `seed_menu_smk` against the embedded menu before changing samples. Only the numeric settings select the bit.
+Both commands use [the same inclusive query](calratiotriggerbdt/core/aod.py). It reads uncalibrated `HLT_AntiKt4EMTopoJets_nojcalib`, `HLT_IDTrack_FS_FTF`, primary vertices and signal truth. Jet width is unavailable and becomes NaN. Jet timing is read when present and becomes NaN when missing. The recorded `L1_jJ160` after-veto decision uses CTP ID 148 and menu SMK 167914670. Check `seed_name`, `seed_ctp_id` and `seed_menu_smk` against the embedded menu before changing samples. Only the numeric settings select the bit.
 
 By default, fetch reserves up to the first 5,000 input events per dataset for training and validation, including L1 failures, then builds features for seeded events. Signal jets must be near an LLP. Scoring counts all held-out events before applying L1 and the fiducial signal selection. Its LLP-matched efficiency differs from the inclusive emulation in the study notebook.
 
 **Training and ROC analysis require Run 4 background samples and their cross sections.** Add them under `samples.background` and `background_xsec` in a custom YAML file. The bundled veto model is inherited from Run 3 and has not been retrained for PU200.
 
 (Uses `calratiotriggerbdt/core/samples.yaml` by default; pass `--config` to override. See `rjbdt fetch --help` for options like `--output-dir`, `--max-events`, `--num-files`, and `--only`.)
+
+Fetch requires complete ServiceX delivery. It warns if a dataset contains fewer events than requested or if an existing smaller fetch is skipped. To keep a previous run intact, use a fresh directory for the parquet, model, reports and checkpoints. For example,
+
+```bash
+rjbdt fetch -d test-output/new/training_data -r test-output/new/fetch_report.html
+rjbdt train test-output/new/training_data -o test-output/new/veto.json -r test-output/new/train_report.html
+rjbdt test --training-dir test-output/new/training_data --model test-output/new/veto.json --checkpoint-dir test-output/new/checkpoints -r test-output/new/test_report.html
+```
 
 Once fetching is done, every run also writes a fetch report by default: it scans every dataset's output parquet in `output_dir` (not just what this run just fetched - so previously-skipped datasets are included too), summarizes each one (event/jet counts, signal/background split, GEV/CalRatio pass counts, sanity-check warnings), and writes a single self-contained HTML report with signal-vs-background histograms - one section per dataset, plus an aggregate section across every dataset found. Writes `pages/fetch_report.html` by default; pass `--report-path`/`-r` for a different location, or `--no-report` to skip it entirely.
 
@@ -70,6 +78,14 @@ rjbdt test
 rjbdt test --limited-events
 ```
 
+
+### Comparing at fixed background acceptance
+
+The bundled PU200 input is signal only. Negative jets from this sample cannot measure QCD rejection. The report shows the BDT at 0.75 for illustration until background data are present.
+
+For a QCD study, copy the bundled YAML and add compatible Run 4 PU200 JZ AOD dataset names under `samples.background`. Supply verified replicas under `file_lists` or use Rucio DIDs. Each dataset name must include its six-digit DSID. Provide numeric DSID entries in `background_xsec` with `cross_section_pb`, `filter_efficiency` and optionally `k_factor`. Use the same trigger menu and containers as signal. Pass the same `--config` to fetch, train and test in a fresh run. Reserve additional files for held-out scoring.
+
+With complete coverage, the report chooses the lowest scanned BDT threshold whose weighted full-trigger background acceptance stays at or below the current trigger's measured acceptance. It shows the achieved acceptance and applies that threshold to both signal views. Discrete scores can leave a gap below the target. This comparison uses the held-out background to choose the cut, so confirm the chosen cut on fresh background before quoting a rate. No matched cut is reported when the baseline accepts zero background events.
 
 With both classes available, each dataset selection shows a full-trigger ROC (all held-out events in the denominator) and an after-preselection ROC (events passing the seed, with a fiducial LLP required for signal). Both use the same passing events and show the current trigger. The “All datasets except JZ1” option shows both ROCs with all contributing signal datasets.
 

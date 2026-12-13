@@ -247,6 +247,19 @@ def test_run_plan_counts_zero_jets_as_success(monkeypatch):
 
 def test_empty_delivery_cannot_create_training_metadata(monkeypatch):
     monkeypatch.setattr("calratiotriggerbdt.fetch.query.build_sample", lambda *a: object())
-    monkeypatch.setattr("calratiotriggerbdt.fetch.query.deliver_all", lambda *a: {"a": []})
+    monkeypatch.setattr("calratiotriggerbdt.fetch.query.deliver_all", lambda *a, **k: {"a": []})
     monkeypatch.setattr("calratiotriggerbdt.fetch.driver.run_fetch", lambda *a, **k: 0)
     assert run_plan([make_plan_item("a", 1)], 1, FetchConfig(), None) == (0, 1, 0)
+
+
+def test_partial_servicex_delivery_never_writes_training_data(monkeypatch):
+    config = FetchConfig(file_lists={"dataset_a": ["one", "two"]}, num_files=2)
+    monkeypatch.setattr("calratiotriggerbdt.fetch.query.build_sample", lambda *a: object())
+
+    def deliver(samples, config, *, fail_if_incomplete):
+        assert fail_if_incomplete
+        return {"a": ["one"]}
+
+    monkeypatch.setattr("calratiotriggerbdt.fetch.query.deliver_all", deliver)
+    monkeypatch.setattr("calratiotriggerbdt.fetch.driver.run_fetch", lambda *a, **kw: 1)
+    assert run_plan([make_plan_item("a", 1)], 1, config, None) == (0, 1, 0)

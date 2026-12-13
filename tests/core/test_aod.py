@@ -15,6 +15,9 @@ def test_run4_aod_selection(signal):
         assert expected in selection
     assert ("llp_Lxy" in selection) == signal
     assert "TrigDecisionTool" not in selection
+    assert "timingAcc.isAvailable(*input_jet)" in selection
+    assert "quiet_NaN()" in selection
+    assert 'getAttribute<float>("Timing")' not in selection
 
 
 def test_menu_and_container_override():
