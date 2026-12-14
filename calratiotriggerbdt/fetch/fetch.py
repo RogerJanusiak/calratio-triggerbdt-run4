@@ -132,7 +132,7 @@ def fetch(
 
         n_ok, n_fail, total_jets = run_plan(plan, len(datasets), config, model)
 
-        print(f"{n_ok} succeeded, {n_skip} skipped, {n_fail} failed; {total_jets:,} jets in {config.output_dir}")
+        print(f"{n_ok} succeeded, {n_skip} skipped, {n_fail} failed; {total_jets:,} new jets written to {config.output_dir}")
         if report:
             from .check import write_check_report
 

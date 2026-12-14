@@ -74,7 +74,7 @@ def build_prebinned_background_pt_figure(
             ax.set_xlim(*x_limits)
     else:
         ax.set_xlim(0.0, LINEAR_X_MAX_PT)
-    if y_log:
+    if y_log and occupied.size:
         ax.set_yscale("log")
         positive = np.concatenate(
             [counts[counts > 0] for _edges, counts, _sq in hist_by_tag.values()]
@@ -84,7 +84,7 @@ def build_prebinned_background_pt_figure(
             ax.set_ylim(positive.min() / 2.0, bottom.max() * 2.0)
     ax.set_xlabel(xlabel)
     ax.set_ylabel(r"$\Sigma$ mcEventWeight / bin")
-    ax.set_title(f"x {'log' if x_log else 'linear'}, y {'log' if y_log else 'linear'}")
+    ax.set_title(f"x {'log' if x_log else 'linear'}, y {ax.get_yscale()}")
     ax.legend(fontsize=7, ncol=3)
     fig.tight_layout()
     return fig

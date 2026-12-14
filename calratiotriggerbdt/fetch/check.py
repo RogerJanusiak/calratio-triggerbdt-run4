@@ -204,11 +204,14 @@ def build_histogram_figure(
             errs = np.sqrt(sum_sq_weight) / (total_weight * bin_widths)
             centers = 0.5 * (edges[:-1] + edges[1:])
             ax.errorbar(centers, counts, yerr=errs, fmt="none", ecolor=color, elinewidth=1, capsize=2)
-    if y_log:
+    if y_log and ax.has_data():
         ax.set_yscale("log")
     ax.set_xlabel(field_name)
     ax.set_ylabel("weighted density")
-    ax.legend(fontsize=8)
+    if ax.has_data():
+        ax.legend(fontsize=8)
+    else:
+        ax.text(0.5, 0.5, "No finite values", ha="center", va="center", transform=ax.transAxes)
     fig.tight_layout()
     return fig
 

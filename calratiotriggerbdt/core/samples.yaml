@@ -1,9 +1,17 @@
-# PU200 AOD replicas verified in hosted ServiceX.
+# PU200 AOD, mc23_valid s4680_r17880. Signal and JZ files use explicit replicas.
 # The dataset key is a local label for the explicit file list.
 samples:
   signal:
     - run4.537850.mH1000_mS475_ct6039
-  background: []
+  background:
+    - mc23_valid:mc23_valid.801167.Py8EG_A14NNPDF23LO_jj_JZ2.recon.AOD.e8514_e8586_s4680_r17880_tid52704821_00
+    - mc23_valid:mc23_valid.801168.Py8EG_A14NNPDF23LO_jj_JZ3.recon.AOD.e8514_e8586_s4680_r17880_tid53153686_00
+
+# ATLAS PMGxsecDB_mc23.txt, DSIDs 801167–801168, generator tag e8514.
+background_xsec:
+  801167: {tag: JZ2, cross_section_pb: 2582600000.0, filter_efficiency: 0.01006532, k_factor: 1.0}
+  801168: {tag: JZ3, cross_section_pb: 28528000.0, filter_efficiency: 0.01190834, k_factor: 1.0}
+file_lists_file: run4_jz.json.gz
 
 seed_name: L1_jJ160
 seed_ctp_id: 148
@@ -27,7 +35,7 @@ file_lists:
     - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/da/84/AOD.52705570._000087.pool.root.1
     - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/d8/67/AOD.52705570._000088.pool.root.1
     - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/bc/97/AOD.52705570._000089.pool.root.1
-    - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/c9/ee/AOD.52705570._000090.pool.root.1
+    - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/52/01/AOD.52705570._000123.pool.root.1
     - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/ab/b5/AOD.52705570._000094.pool.root.1
     - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/87/59/AOD.52705570._000095.pool.root.1
     - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/a2/8b/AOD.52705570._000097.pool.root.1
@@ -36,7 +44,7 @@ file_lists:
     - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/ed/38/AOD.52705570._000100.pool.root.1
     - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/f3/95/AOD.52705570._000101.pool.root.1
     - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/e0/28/AOD.52705570._000110.pool.root.1
-    - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/af/69/AOD.52705570._000111.pool.root.1
+    - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/5e/df/AOD.52705570._000124.pool.root.1
     - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/43/1e/AOD.52705570._000112.pool.root.1
     - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/a6/7f/AOD.52705570._000113.pool.root.1
     - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/f4/57/AOD.52705570._000114.pool.root.1
@@ -45,8 +53,8 @@ file_lists:
     - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/fb/fb/AOD.52705570._000117.pool.root.1
     - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/cd/ef/AOD.52705570._000118.pool.root.1
     - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/ef/1d/AOD.52705570._000120.pool.root.1
-    - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/52/01/AOD.52705570._000123.pool.root.1
-    - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/5e/df/AOD.52705570._000124.pool.root.1
+    - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/c9/ee/AOD.52705570._000090.pool.root.1
+    - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/af/69/AOD.52705570._000111.pool.root.1
     - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/b4/e2/AOD.52705570._000125.pool.root.1
     - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/fa/0f/AOD.52705570._000126.pool.root.1
     - root://meitner.tier2.hep.manchester.ac.uk:1094//cephfs/experiments/atlas/atlasdatadisk/rucio/mc23_valid/3b/25/AOD.52705570._000127.pool.root.1

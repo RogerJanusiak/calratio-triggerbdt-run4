@@ -35,6 +35,11 @@ def seeded_events(events):
     return selected
 
 
+# A PU200 JZ3 file can contain 50 million jet-track pairs. Bound the
+# Cartesian product in both training and scoring, without splitting events.
+EVENT_BATCH_SIZE = 32
+
+
 def iter_chunks(files, config: FetchConfig, dataset: str):
     max_events = config.max_events
     seen = 0
@@ -47,7 +52,8 @@ def iter_chunks(files, config: FetchConfig, dataset: str):
             if len(chunk) > remaining:
                 chunk = chunk[:remaining]
         seen += len(chunk)
-        yield chunk
+        for start in range(0, len(chunk), EVENT_BATCH_SIZE):
+            yield chunk[start:start + EVENT_BATCH_SIZE]
 
     logging.info(f"Read {seen:,} events from {dataset}")
 

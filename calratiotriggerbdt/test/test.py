@@ -48,7 +48,7 @@ def test(
     ),
     workers: Optional[int] = typer.Option(
         None, "--workers", "-j",
-        help="Parallel worker processes for scoring files (defaults to one per CPU core)",
+        help="Parallel worker processes for scoring files (defaults to at most four workers)",
     ),
     checkpoint_dir: Optional[Path] = typer.Option(
         None, "--checkpoint-dir",

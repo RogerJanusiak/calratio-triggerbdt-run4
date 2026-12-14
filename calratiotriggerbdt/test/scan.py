@@ -326,7 +326,7 @@ def run_scan(
                 on_dataset(name)
 
     if max_workers is None:
-        max_workers = _available_cpus()
+        max_workers = min(4, _available_cpus())
     task_args = (all_events, score_cuts, checkpoint_dir,
                  veto_emulation.veto_model_path, veto_emulation.track_model_path, config)
 
@@ -345,17 +345,6 @@ def run_scan(
 
     scan = _combine_datasets(config, score_cuts, datasets, partial, full_trigger=False)
     scan["full_trigger"] = _combine_datasets(config, score_cuts, datasets, partial, full_trigger=True)
-    backgrounds = [dataset for dataset, signal in datasets.values() if not signal]
-    remaining = [dataset for dataset in backgrounds if parse_dataset(dataset, False).tag != "JZ1"]
-    if len(remaining) < len(backgrounds):
-        for view in (scan, scan["full_trigger"]):
-            background = WeightedCounter(len(score_cuts))
-            current = WeightedCounter()
-            for dataset in remaining:
-                _, base, veto = view["per_dataset"][dataset]
-                background += veto
-                current += base
-            view["background_without_jz1"] = (background, current)
     scan["all_events"] = all_events
     scan["file_coverage"] = coverage
     scan["dataset_status"] = status

@@ -57,3 +57,20 @@ def test_build_sample_still_uses_rucio_for_datasets_without_a_file_list():
 
     assert sample.Dataset.dataset == "mc23_13p6TeV:mc23.foo"
     assert sample.Dataset.num_files == 3
+
+
+def test_default_fetch_and_limited_scoring_cover_identical_jz_slices():
+    from dataclasses import replace
+    from calratiotriggerbdt.core.config import DEFAULT_CONFIG_FILE, build_fetch_plan, load_config
+    from calratiotriggerbdt.test.queries import build_samples
+
+    config = replace(load_config(DEFAULT_CONFIG_FILE), skip_existing=False)
+    plan, _ = build_fetch_plan(config.datasets(), config)
+    scoring = build_samples(replace(config, num_files=30))
+    assert len(plan) == len(scoring) == 3
+    for item, test in zip(plan, scoring):
+        fetch = build_sample(item.name, item.dataset, item.is_signal, config)
+        assert fetch.Name == test.Name
+        assert len(test.Dataset.files) == 30
+        assert fetch.Dataset.files == test.Dataset.files[:10]
+        assert fetch.Query.generate_selection_string() == test.Query.generate_selection_string()

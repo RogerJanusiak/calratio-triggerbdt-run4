@@ -306,3 +306,27 @@ def test_existing_short_fetch_warns_without_overwriting(tmp_path, caplog):
     assert build_fetch_plan([("sample", True)], config) == ([], 1)
     assert "2000/5000" in caplog.text
     assert "--output-dir" in caplog.text
+
+
+def test_bundled_pu200_background_catalog_and_pmg_weights():
+    from calratiotriggerbdt.core.weighting import expected_background_yield
+
+    config = load_config(DEFAULT_CONFIG_FILE)
+    expected = {
+        801167: (1965, 2582600000 * 0.01006532),
+        801168: (975, 28528000 * 0.01190834),
+    }
+    assert len(config.background) == 2
+    assert set(config.background_xsec) == set(expected)
+    assert set(config.file_lists) == set(config.signal + config.background)
+    assert {parse_dataset(d, False).dsid for d in config.background} == set(expected)
+    for did in config.background:
+        info = parse_dataset(did, False)
+        count, effective_pb = expected[info.dsid]
+        assert "_s4680_r17880_" in did
+        urls = config.file_lists[did]
+        assert len(urls) == len(set(urls)) == count
+        assert all(url.startswith("root://") and did.split("_tid")[1].split("_")[0] in url for url in urls)
+        entry = config.background_xsec[info.dsid]
+        assert entry["tag"] == info.tag
+        assert expected_background_yield(entry, 1.0) == pytest.approx(1000 * effective_pb)

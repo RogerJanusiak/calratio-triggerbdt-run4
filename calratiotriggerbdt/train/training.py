@@ -147,6 +147,7 @@ def train(
                 ("Jets from background datasets", f"{report_context['background_rows']:,}"),
                 ("Train rows", f"{report_context['n_train']:,}"),
                 ("Val rows", f"{report_context['n_val']:,}"),
+                *report_context["slice_counts"],
                 ("Background weighted for training", str(weight_background)),
                 ("scale_pos_weight", f"{report_context['scale_pos_weight']:.6g}"),
                 ("Best iteration", str(model.best_iteration)),
@@ -232,6 +233,17 @@ def _run_training(
         len(train_df), len(val_df), weight_background,
     )
 
+    slice_counts = []
+    for dsid in sorted(df["dsid"].unique()):
+        counts_by_split = []
+        for part in (train_df, val_df):
+            rows = part[part["dsid"] == dsid]
+            events = len(rows[["runNumber", "eventNumber"]].drop_duplicates())
+            counts_by_split.append(f"{events:,} events / {len(rows):,} jets")
+        tag = background_xsec.get(dsid, {}).get("tag", str(dsid))
+        slice_counts.append((f"{tag} (train, validation)", ", ".join(counts_by_split)))
+        logger.info("%s: %s", *slice_counts[-1])
+
     X_train, y_train, w_train = train_df[FEATURES], train_df[LABEL], train_df["weight"]
     X_val, y_val, w_val = val_df[FEATURES], val_df[LABEL], val_df["eval_weight"]
 
@@ -279,6 +291,7 @@ def _run_training(
         "val_scores": model.predict(dval),
         "w_val": w_val.to_numpy(),
         "background_rows": background_rows,
+        "slice_counts": slice_counts,
         "n_train": len(train_df),
         "n_val": len(val_df),
         "scale_pos_weight": scale_pos_weight,

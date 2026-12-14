@@ -87,8 +87,47 @@ def test_fetch_parquet_matches_raw_servicex_output_for_signal_dataset(tmp_path):
             failures.append(f"{field}: values differ element-by-element")
             continue
 
+        # Missing Run 4 timing has already been checked element by element.
+        if not raw_finite.size:
+            continue
         _, p_value = ks_2samp(raw_finite, parquet_finite)
         if p_value <= KS_P_VALUE_MIN:
             failures.append(f"{field}: KS test p={p_value:.4g}, distributions diverge")
 
     assert not failures, "\n".join(failures)
+
+
+@pytest.mark.skipif(not _servicex_credentials_available(), reason="ServiceX credentials required")
+def test_pu200_jz_seed_and_parquet(tmp_path):
+    """Compare each slice to its own inclusive ServiceX output, including L1 failures."""
+    from calratiotriggerbdt.core.config import build_fetch_plan
+    from calratiotriggerbdt.test.split import training_ids
+
+    config = load_config(DEFAULT_CONFIG_FILE)
+    config.output_dir = tmp_path
+    plan, _ = build_fetch_plan(config.datasets(), config)
+    backgrounds = [item for item in plan if not item.is_signal]
+    samples = [build_sample(item.name, item.dataset, False, config) for item in backgrounds]
+    delivered = deliver_all(samples, config, fail_if_incomplete=True)
+    model = load_track_model(TINY_TRACK_MODEL_PATH)
+    for item in backgrounds:
+        files = list(delivered[item.name])
+        assert len(files) == config.num_files_for(item.dataset)
+        expected_ids = set()
+        expected_jets = 0
+        for file in files:
+            with uproot.open(file) as handle:
+                data = handle["atlas_xaod_tree"].arrays(
+                    ["runNumber", "eventNumber", "passedPreselection", "jet_pt", "mu"]
+                )
+            assert 195 < ak.mean(data.mu) < 205
+            assert ak.all((data.passedPreselection == 0) | (data.passedPreselection == 1))
+            expected_ids.update(zip(data.runNumber.tolist(), data.eventNumber.tolist()))
+            expected_jets += int(ak.sum(ak.num(data.jet_pt[data.passedPreselection == 1])))
+        actual = run_fetch(item.dataset, files, item.info, config, str(item.output), model)
+        assert actual == expected_jets > 0
+        assert len(expected_ids) == config.max_events
+        assert training_ids(tmp_path, item.dataset) == expected_ids
+        rows = ak.from_parquet(next(tmp_path.glob(f"{item.output.stem}_*.parquet")))
+        assert ak.all(rows.dsid == item.info.dsid)
+        assert ak.all(rows.signal == 0) and ak.all(rows.is_signal == 0)
