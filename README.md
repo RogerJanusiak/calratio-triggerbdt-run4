@@ -21,6 +21,22 @@ Install it editable into your venv:
 pip install -e ".[dev]"
 ```
 
+## Versions and saved logs
+
+The package version is defined in `calratiotriggerbdt/__init__.py`; setuptools uses that same value for package metadata. Each fetch, train and test report records its run version and package version, along with full debug logs, stdout and stderr. Debug capture does not require `-vv`.
+
+The run version defaults to the package version. Override it independently for a command:
+
+```bash
+rjbdt fetch --version 1.0.0-study1
+rjbdt train --version 1.0.0-study1
+rjbdt test --version 1.0.0-study1
+```
+
+ServiceX sample names include that run version, for example `run4_triggerbdt_1.0.0-study1_0001_JZ2`. Scoring checkpoints also use the versioned names. Combining reports preserves the version recorded by each step, even when their versions differ. The combined page shows one report at a time with navigation pinned at the top.
+
+Release tags must exactly match the package version, for example `1.0.0` (without a `v` prefix). The release workflow checks this match and creates a GitHub release when a matching numeric version tag is pushed. A command's `--version` label does not change the package or release version.
+
 ## `rjbdt fetch` - pull training data from ServiceX
 
 Reads a YAML config listing signal/background datasets, submits them to ServiceX, scores tracks with the track-pileup model, and writes chunked parquet files (plus a `_n_events.json` metadata sidecar) per dataset.
@@ -101,7 +117,7 @@ The test command shows progress while checking checkpoints and scoring files. Re
 
 ## `rjbdt pages` - combine the reports into one file
 
-Combines whichever of the three reports above exist (`pages/fetch_report.html`, `pages/train_report.html`, `pages/test_report.html`) into a single self-contained HTML file: one shared header, then each report stacked as its own section with a short "what this page shows" description prepended. Missing reports are skipped. When the default test report is absent, `rjbdt pages` also looks for the legacy `pages/results_report.html`.
+Combines whichever of the three reports above exist (`pages/fetch_report.html`, `pages/train_report.html`, `pages/test_report.html`) into a single self-contained HTML file: one shared header with navigation pinned at the top, showing one report at a time with a short "what this page shows" description. Each step retains its recorded version and debug logs. Plots offer Copy and Download buttons. Missing reports are skipped. When the default test report is absent, `rjbdt pages` also looks for the legacy `pages/results_report.html`.
 
 ```bash
 rjbdt pages

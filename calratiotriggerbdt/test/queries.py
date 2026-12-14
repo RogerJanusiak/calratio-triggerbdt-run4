@@ -6,13 +6,13 @@ from servicex import Sample
 from func_adl_servicex_xaodr25 import FuncADLQueryPHYS
 
 from calratiotriggerbdt.core.config import FetchConfig, parse_dataset
-from calratiotriggerbdt.core.query import deliver_all, servicex_dataset, l1_tav_decision
+from calratiotriggerbdt.core.query import deliver_all, servicex_name, servicex_dataset, l1_tav_decision
 from calratiotriggerbdt.core.aod import build_query as get_full_query
 from calratiotriggerbdt.core.processing import seed_mask
 
 
 def dataset_name(index: int, tag: str) -> str:
-    return f"{index:04d}_{tag}"
+    return servicex_name(f"{index:04d}_{tag}")
 
 
 def build_samples(config: FetchConfig) -> list[Sample]:
@@ -65,7 +65,7 @@ def background_preselection_efficiencies(config: FetchConfig, scoring_files: dic
             "weight": e.EventInfo("EventInfo").mcEventWeight(0),
             "passed": l1_tav_decision(ctp_id, smk),
         })
-        sample = Sample(Name=f"preselection_{index}", Dataset=servicex_dataset(dataset, config), Query=query)
+        sample = Sample(Name=servicex_name(f"preselection_{index}"), Dataset=servicex_dataset(dataset, config), Query=query)
         missing.append((dataset, sample))
 
     if missing:

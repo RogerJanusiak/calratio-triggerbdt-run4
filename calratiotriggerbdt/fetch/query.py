@@ -6,7 +6,7 @@ from servicex import Sample
 
 from calratiotriggerbdt.core.aod import build_query
 from calratiotriggerbdt.core.config import FetchConfig
-from calratiotriggerbdt.core.query import deliver_all, servicex_dataset
+from calratiotriggerbdt.core.query import deliver_all, servicex_name, servicex_dataset
 
 
 def load_track_model(model_path) -> xgb.Booster:
@@ -18,7 +18,7 @@ def load_track_model(model_path) -> xgb.Booster:
 
 def build_sample(name: str, dataset: str, is_signal: bool, config: FetchConfig) -> Sample:
     return Sample(
-        Name=name,
+        Name=servicex_name(name),
         Dataset=servicex_dataset(dataset, config),
         Query=build_query(config, is_signal),
     )

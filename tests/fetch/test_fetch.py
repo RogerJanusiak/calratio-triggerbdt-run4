@@ -1,3 +1,5 @@
+from calratiotriggerbdt import __version__
+
 from pathlib import Path
 
 import logging
@@ -201,7 +203,7 @@ def test_run_plan_counts_successes_and_sums_jets(monkeypatch):
     plan = [make_plan_item("a", 1), make_plan_item("b", 2)]
 
     monkeypatch.setattr("calratiotriggerbdt.fetch.query.build_sample", lambda *a, **k: object())
-    monkeypatch.setattr("calratiotriggerbdt.fetch.query.deliver_all", lambda *a, **k: {"a": ["a.root"], "b": ["b.root"]})
+    monkeypatch.setattr("calratiotriggerbdt.fetch.query.deliver_all", lambda *a, **k: {f"run4_triggerbdt_{__version__}_a": ["a.root"], f"run4_triggerbdt_{__version__}_b": ["b.root"]})
     monkeypatch.setattr("calratiotriggerbdt.fetch.driver.run_fetch", lambda *a, **k: 10)
 
     n_ok, n_fail, total_jets = run_plan(plan, n_total=2, config=FetchConfig(), model=None)
@@ -220,7 +222,7 @@ def test_run_plan_continues_after_one_dataset_fails(monkeypatch):
         return 5
 
     monkeypatch.setattr("calratiotriggerbdt.fetch.query.build_sample", lambda *a, **k: object())
-    monkeypatch.setattr("calratiotriggerbdt.fetch.query.deliver_all", lambda *a, **k: {"a": ["a.root"], "b": ["b.root"]})
+    monkeypatch.setattr("calratiotriggerbdt.fetch.query.deliver_all", lambda *a, **k: {f"run4_triggerbdt_{__version__}_a": ["a.root"], f"run4_triggerbdt_{__version__}_b": ["b.root"]})
     monkeypatch.setattr("calratiotriggerbdt.fetch.driver.run_fetch", fake_run_fetch)
 
     n_ok, n_fail, total_jets = run_plan(plan, n_total=2, config=FetchConfig(), model=None)
@@ -234,7 +236,7 @@ def test_run_plan_counts_zero_jets_as_success(monkeypatch):
     plan = [make_plan_item("a", 1)]
 
     monkeypatch.setattr("calratiotriggerbdt.fetch.query.build_sample", lambda *a, **k: object())
-    monkeypatch.setattr("calratiotriggerbdt.fetch.query.deliver_all", lambda *a, **k: {"a": ["a.root"]})
+    monkeypatch.setattr("calratiotriggerbdt.fetch.query.deliver_all", lambda *a, **k: {f"run4_triggerbdt_{__version__}_a": ["a.root"]})
     monkeypatch.setattr("calratiotriggerbdt.fetch.driver.run_fetch", lambda *a, **k: 0)
 
     n_ok, n_fail, total_jets = run_plan(plan, n_total=1, config=FetchConfig(), model=None)
@@ -258,7 +260,7 @@ def test_partial_servicex_delivery_never_writes_training_data(monkeypatch):
 
     def deliver(samples, config, *, fail_if_incomplete):
         assert fail_if_incomplete
-        return {"a": ["one"]}
+        return {f"run4_triggerbdt_{__version__}_a": ["one"]}
 
     monkeypatch.setattr("calratiotriggerbdt.fetch.query.deliver_all", deliver)
     monkeypatch.setattr("calratiotriggerbdt.fetch.driver.run_fetch", lambda *a, **kw: 1)
