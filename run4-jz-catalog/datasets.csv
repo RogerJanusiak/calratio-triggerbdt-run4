@@ -1,0 +1,4 @@
+slice,dsid,rucio_did,disk_rse,files,events,sample_file_read,sample_events,mean_mu,sample_smk
+JZ2,801167,mc23_valid:mc23_valid.801167.Py8EG_A14NNPDF23LO_jj_JZ2.recon.AOD.e8514_e8586_s4680_r17880_tid52704821_00,MWT2_DATADISK,1965,982500,root://fax.mwt2.org:1094//atlasdatadisk/rucio/mc23_valid/32/a3/AOD.52704821._000001.pool.root.1,500,199.998,167914670
+JZ3,801168,mc23_valid:mc23_valid.801168.Py8EG_A14NNPDF23LO_jj_JZ3.recon.AOD.e8514_e8586_s4680_r17880_tid53153686_00,IN2P3-CC_DATADISK,975,487500,root://ccxrootdatlas.in2p3.fr:1094//atlasdatadisk/rucio/mc23_valid/23/da/AOD.53153686._000003.pool.root.1,500,199.996,167914670
+JZ4,801169,mc23_valid:mc23_valid.801169.Py8EG_A14NNPDF23LO_jj_JZ4.recon.AOD.e8514_e8586_s4680_r17880_tid52704825_00,RAL-LCG2-ECHO_DATADISK,976,488000,root://xrootd.echo.stfc.ac.uk:1094/atlas:datadisk/rucio/mc23_valid/96/1a/AOD.52704825._000001.pool.root.1,500,199.998,167914670

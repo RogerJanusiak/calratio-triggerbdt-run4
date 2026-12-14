@@ -99,7 +99,7 @@ def train(
     log_handler.setLevel(logging.INFO)
     logger.addHandler(log_handler)
     previous_level = logger.level
-    logger.setLevel(logging.INFO)
+    logger.setLevel(min(logger.getEffectiveLevel(), logging.INFO))
 
     try:
         with contextlib.redirect_stdout(_Tee(sys.stdout, log_buffer)):
@@ -144,8 +144,10 @@ def train(
             from .report import render_training_report
 
             summary_rows = [
+                ("Jets from background datasets", f"{report_context['background_rows']:,}"),
                 ("Train rows", f"{report_context['n_train']:,}"),
                 ("Val rows", f"{report_context['n_val']:,}"),
+                *report_context["slice_counts"],
                 ("Background weighted for training", str(weight_background)),
                 ("scale_pos_weight", f"{report_context['scale_pos_weight']:.6g}"),
                 ("Best iteration", str(model.best_iteration)),
@@ -211,6 +213,10 @@ def _run_training(
             "weight > 0)", n_before - len(df), n_before,
         )
 
+    background_rows = int((~df["is_signal"].astype(bool)).sum())
+    if not background_rows:
+        logger.warning("Signal datasets only. Negative labels are nonfiducial matches. "
+                       "Validation AUC does not measure QCD rejection.")
     event_ids = df[["dsid", "runNumber", "eventNumber"]].drop_duplicates()
     train_ids = event_ids.sample(frac=1 - VAL_FRAC, random_state=RANDOM_STATE)
     val_ids = event_ids.drop(train_ids.index)
@@ -223,9 +229,20 @@ def _run_training(
 
     logger.info(
         "%d train rows, %d val rows (background_weighted=%s for training; "
-        "validation is always cross-section-weighted)",
+        "validation cross-section weights apply only to background datasets)",
         len(train_df), len(val_df), weight_background,
     )
+
+    slice_counts = []
+    for dsid in sorted(df["dsid"].unique()):
+        counts_by_split = []
+        for part in (train_df, val_df):
+            rows = part[part["dsid"] == dsid]
+            events = len(rows[["runNumber", "eventNumber"]].drop_duplicates())
+            counts_by_split.append(f"{events:,} events / {len(rows):,} jets")
+        tag = background_xsec.get(dsid, {}).get("tag", str(dsid))
+        slice_counts.append((f"{tag} (train, validation)", ", ".join(counts_by_split)))
+        logger.info("%s: %s", *slice_counts[-1])
 
     X_train, y_train, w_train = train_df[FEATURES], train_df[LABEL], train_df["weight"]
     X_val, y_val, w_val = val_df[FEATURES], val_df[LABEL], val_df["eval_weight"]
@@ -273,6 +290,8 @@ def _run_training(
         "y_val": y_val.to_numpy(),
         "val_scores": model.predict(dval),
         "w_val": w_val.to_numpy(),
+        "background_rows": background_rows,
+        "slice_counts": slice_counts,
         "n_train": len(train_df),
         "n_val": len(val_df),
         "scale_pos_weight": scale_pos_weight,

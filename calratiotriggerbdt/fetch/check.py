@@ -15,8 +15,9 @@ import matplotlib.pyplot as plt  # noqa: E402 - backend must be set before this 
 from matplotlib.figure import Figure  # noqa: E402
 
 from rich.progress import Progress
+from calratiotriggerbdt.core.versioning import version_metadata_html
 
-from calratiotriggerbdt.core.report import SAMPLE_PICKER_SCRIPT, HTML_STYLE, build_background_pt_figure, figure_to_data_uri  # noqa: E402
+from calratiotriggerbdt.core.report import SAMPLE_PICKER_SCRIPT, PLOT_ACTIONS_SCRIPT, HTML_STYLE, build_background_pt_figure, figure_to_data_uri  # noqa: E402
 from calratiotriggerbdt.core.weighting import (  # noqa: E402
     cross_section_weight,
     per_dsid_normalized_weight,
@@ -203,11 +204,14 @@ def build_histogram_figure(
             errs = np.sqrt(sum_sq_weight) / (total_weight * bin_widths)
             centers = 0.5 * (edges[:-1] + edges[1:])
             ax.errorbar(centers, counts, yerr=errs, fmt="none", ecolor=color, elinewidth=1, capsize=2)
-    if y_log:
+    if y_log and ax.has_data():
         ax.set_yscale("log")
     ax.set_xlabel(field_name)
     ax.set_ylabel("weighted density")
-    ax.legend(fontsize=8)
+    if ax.has_data():
+        ax.legend(fontsize=8)
+    else:
+        ax.text(0.5, 0.5, "No finite values", ha="center", va="center", transform=ax.transAxes)
     fig.tight_layout()
     return fig
 
@@ -451,6 +455,7 @@ def render_html_report(
 <div class="hero">
   <div class="wrap">
     <h1>Fetch report</h1>
+    {version_metadata_html()}
     <div class="meta">{html.escape(str(output_dir))}</div>
     <div class="meta">{len(dataset_summaries)} datasets &middot; {warning_note}</div>
   </div>
@@ -469,6 +474,7 @@ def render_html_report(
   </div>
 </main>
 <script>{SAMPLE_PICKER_SCRIPT}</script>
+<script>{PLOT_ACTIONS_SCRIPT}</script>
 </body>
 </html>
 """

@@ -6,7 +6,7 @@ import awkward as ak
 import xgboost as xgb
 
 from calratiotriggerbdt.core.config import DatasetInfo, FetchConfig
-from calratiotriggerbdt.core.processing import iter_chunks
+from calratiotriggerbdt.core.processing import iter_chunks, seeded_events
 from calratiotriggerbdt.fetch.processing import chunk_weight_sum, transform_to_training
 from calratiotriggerbdt.fetch.query import load_track_model
 
@@ -72,7 +72,8 @@ def run_fetch(dataset: str, files, info: DatasetInfo, config: FetchConfig, outpu
         reserved_events.extend(zip(chunk["runNumber"].to_list(), chunk["eventNumber"].to_list()))
         sum_weight_total += chunk_weight_sum(chunk)
 
-        rows = transform_to_training(chunk, model, config, info, event_offset)
+        # Reserve the whole window so L1 failures cannot leak into held-out counts.
+        rows = transform_to_training(seeded_events(chunk), model, config, info, event_offset)
         event_offset += len(chunk)
         if len(rows) == 0:
             continue
@@ -89,6 +90,9 @@ def run_fetch(dataset: str, files, info: DatasetInfo, config: FetchConfig, outpu
 
     write_chunk(data_queue, output, file_index)
 
+    if config.max_events is not None and event_offset < config.max_events:
+        logging.warning("%s supplied only %d/%d input events. Increase --num-files if available.",
+                        dataset, event_offset, config.max_events)
     write_fetch_metadata(
         output,
         dataset,

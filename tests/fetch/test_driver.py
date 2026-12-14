@@ -69,6 +69,12 @@ def test_run_fetch_aggregates_across_chunks_and_writes_output(monkeypatch, tmp_p
     raw_chunk_1 = ak.Array({"runNumber": [1]*3, "eventNumber": [1, 2, 3]})  # length 3
     raw_chunk_2 = ak.Array({"runNumber": [1]*2, "eventNumber": [4, 5]})  # length 2
 
+    for chunk in (raw_chunk_1, raw_chunk_2):
+        chunk["passedPreselection"] = chunk.eventNumber != 2
+        chunk["jet_pt"] = [[40.0]] * len(chunk)
+        chunk["jet_emf"] = [[0.1]] * len(chunk)
+        chunk["track_pt"] = [[3.0]] * len(chunk)
+
     def fake_iter_chunks(files, config, dataset):
         yield raw_chunk_1
         yield raw_chunk_2
@@ -86,6 +92,7 @@ def test_run_fetch_aggregates_across_chunks_and_writes_output(monkeypatch, tmp_p
     )
 
     def fake_transform_to_training(chunk, model, config, info, event_offset):
+        assert 2 not in chunk.eventNumber.to_list()
         return next(rows_per_chunk)
 
     monkeypatch.setattr("calratiotriggerbdt.fetch.driver.iter_chunks", fake_iter_chunks)

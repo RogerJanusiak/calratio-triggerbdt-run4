@@ -6,6 +6,7 @@ import pyarrow.parquet as pq
 import uproot
 
 from calratiotriggerbdt.core.config import sanitize_for_filename
+from calratiotriggerbdt.core.processing import EVENT_BATCH_SIZE, seed_mask
 
 
 class MissingTrainingMetadata(FileNotFoundError):
@@ -50,7 +51,7 @@ def heldout_files(files, directory, dataset, all_events, *, include_unselected=F
                 columns.append("passedPreselection")
             ids = tree.arrays(columns, library="np")
         if "passedPreselection" in columns:
-            candidates = np.flatnonzero(ids["passedPreselection"])
+            candidates = np.flatnonzero(seed_mask(ids["passedPreselection"]))
         else:
             candidates = np.arange(len(ids["runNumber"]))
         pairs = zip(ids["runNumber"][candidates].tolist(), ids["eventNumber"][candidates].tolist())
@@ -70,7 +71,7 @@ def selected_batches(file, entries):
         tree = source["atlas_xaod_tree"]
         offset = 0
         stop = None if entries is None else int(entries[-1]) + 1
-        for batch in tree.iterate(entry_stop=stop, step_size=5000):
+        for batch in tree.iterate(entry_stop=stop, step_size=EVENT_BATCH_SIZE):
             if entries is None:
                 yield batch
             else:

@@ -1,3 +1,5 @@
+from calratiotriggerbdt import __version__
+
 import json
 from unittest.mock import patch
 
@@ -71,6 +73,8 @@ def _fake_rows():
     return ak.Array({
         "passedPreselection": [True, True, True],
         "mcEventWeight": np.array([1.0, 2.0, 3.0]),
+        "jet_emf": [[0.1], [0.1], [0.1, 0.2]],
+        "track_pt": [[3.0], [4.0], [2.0]],
         "jet_pt": [[10.0], [40.0], [20.0, 50.0]],
         "truth_jet_pt": [[12.0], [45.0], [22.0, 55.0]],
     })
@@ -85,7 +89,7 @@ def test_process_file_returns_a_raw_unscaled_partial_result():
          patch("calratiotriggerbdt.test.scan.base_emulation.apply_emulation", return_value=base_result), \
          patch("calratiotriggerbdt.test.scan.veto_emulation.score", return_value=scored_rows):
         result = _process_file(
-            name="0001_JZ1", dataset="mc.999999.JZ1.deriv", is_signal=False,
+            name="0001_JZ2", dataset="mc.999999.JZ2.deriv", is_signal=False,
             file="f1", entries=0, all_events=False, score_cuts=_SCORE_CUTS,
         )
 
@@ -178,7 +182,7 @@ def test_process_file_omits_jet_pt_and_jet_weight_for_signal():
 def test_process_file_returns_none_when_the_file_has_no_surviving_rows():
     with patch("calratiotriggerbdt.test.scan.selected_batches", return_value=iter([])):
         result = _process_file(
-            name="0001_JZ1", dataset="mc.999999.JZ1.deriv", is_signal=False,
+            name="0001_JZ2", dataset="mc.999999.JZ2.deriv", is_signal=False,
             file="f1", entries=0, all_events=False, score_cuts=_SCORE_CUTS,
         )
 
@@ -188,7 +192,7 @@ def test_process_file_returns_none_when_the_file_has_no_surviving_rows():
 def test_process_file_returns_an_error_dict_instead_of_raising():
     with patch("calratiotriggerbdt.test.scan.selected_batches", side_effect=RuntimeError("boom")):
         result = _process_file(
-            name="0001_JZ1", dataset="mc.999999.JZ1.deriv", is_signal=False,
+            name="0001_JZ2", dataset="mc.999999.JZ2.deriv", is_signal=False,
             file="f1", entries=0, all_events=False, score_cuts=_SCORE_CUTS,
         )
 
@@ -203,7 +207,7 @@ def test_process_file_also_catches_failures_after_the_read():
          patch("calratiotriggerbdt.test.scan.base_emulation.apply_emulation",
                side_effect=RuntimeError("model file missing")):
         result = _process_file(
-            name="0001_JZ1", dataset="mc.999999.JZ1.deriv", is_signal=False,
+            name="0001_JZ2", dataset="mc.999999.JZ2.deriv", is_signal=False,
             file="f1", entries=0, all_events=False, score_cuts=_SCORE_CUTS,
         )
 
@@ -248,7 +252,7 @@ def test_scan_continues_after_missing_training_metadata(tmp_path):
 
     metadata = tmp_path / f"{sanitize_for_filename(second)}_n_events.json"
     metadata.write_text(json.dumps({"dataset": second, "n_events": 0, "reserved_events": []}))
-    delivered = {"0001_mH1_mS1_ct1": ["unused.root"], "0002_mH1_mS1_ct1": []}
+    delivered = {f"run4_triggerbdt_{__version__}_0001_mH1_mS1_ct1": ["unused.root"], f"run4_triggerbdt_{__version__}_0002_mH1_mS1_ct1": []}
     scan = run_scan(cfg, np.array([0.5]), delivered)
     assert scan["dataset_status"] == {
         first: "Skipped due to missing training metadata",
@@ -333,17 +337,17 @@ def test_both_background_denominators_from_inclusive_checkpoints(tmp_path):
     from calratiotriggerbdt.test import checkpoint
     from calratiotriggerbdt.test.scan import JET_PT_BINS
 
-    datasets = ["mc.801166.JZ1.deriv", "mc.801167.JZ2.deriv"]
+    datasets = ["mc.801167.JZ2.deriv", "mc.801168.JZ3.deriv"]
     config = FetchConfig(
         background=datasets,
         background_xsec={
-            801166: {"cross_section_pb": 100., "filter_efficiency": 1.},
-            801167: {"cross_section_pb": 1., "filter_efficiency": 1.},
+            801167: {"cross_section_pb": 100., "filter_efficiency": 1.},
+            801168: {"cross_section_pb": 1., "filter_efficiency": 1.},
         },
     )
     delivered = {}
     for index, dataset in enumerate(datasets, 1):
-        name = f"000{index}_JZ{index}"
+        name = f"run4_triggerbdt_{__version__}_000{index}_JZ{index + 1}"
         delivered[name] = ["cached.root"]
         counter = WeightedCounter()
         counter.add(np.ones(100), [np.arange(100) < (1 if index == 1 else 10)])
@@ -362,10 +366,6 @@ def test_both_background_denominators_from_inclusive_checkpoints(tmp_path):
     for key in ("current_trigger_background", "veto_background"):
         assert scan[key].efficiency()[0][0] == pytest.approx(11 / 200)
         assert scan["full_trigger"][key].efficiency()[0][0] == pytest.approx(11 / 101000)
-    for counter in scan["background_without_jz1"]:
-        assert counter.efficiency()[0][0] == pytest.approx(0.1)
-    for counter in scan["full_trigger"]["background_without_jz1"]:
-        assert counter.efficiency()[0][0] == pytest.approx(0.01)
 
 
 def test_roc_selector_pairs_each_dataset_with_the_opposite_aggregate(tmp_path):
@@ -377,7 +377,7 @@ def test_roc_selector_pairs_each_dataset_with_the_opposite_aggregate(tmp_path):
         counter.total_weight = counter.total_weight_sq = 4
         counter.fired_weight[:] = 1
 
-    sig, bg, missing = "mc.mH125_mS55_ct1", "mc.801166.JZ1", "mc.801167.JZ2"
+    sig, bg, missing = "mc.mH125_mS55_ct1", "mc.801167.JZ2", "mc.801168.JZ3"
     scan = dict(veto_signal=signal, veto_background=background,
                 current_trigger_signal=current_signal, current_trigger_background=current_background,
                 signal_datasets=[sig], dataset_status={sig: "Scored", bg: "Scored", missing: "No held-out events"},
@@ -385,29 +385,20 @@ def test_roc_selector_pairs_each_dataset_with_the_opposite_aggregate(tmp_path):
                 preselection_trigger=None, all_events=True,
                 fiducial=dict(lxy_min=0, lxy_max=1, pt_min=0, abs_eta_max=1, matched_jet_delta_r=0.4))
     scan["full_trigger"] = scan.copy()
-    scan["background_without_jz1"] = (one_background, base_b)
-    full_without_jz1 = WeightedCounter(2), WeightedCounter()
-    for counter in full_without_jz1:
-        counter.total_weight = counter.total_weight_sq = 8
-        counter.fired_weight[:] = 1
-    scan["full_trigger"]["background_without_jz1"] = full_without_jz1
     path = tmp_path / "results.html"
     with patch.object(report, "build_roc_figure", wraps=report.build_roc_figure) as plot:
         report.render_report(scan, path)
 
     pairs = [call.args[:4] for call in plot.call_args_list]
     assert pairs[:2] == [(signal, background, current_signal, current_background)] * 2
-    assert pairs[2] == (signal, full_without_jz1[0], current_signal, full_without_jz1[1])
-    assert pairs[3] == (signal, one_background, current_signal, base_b)
-    assert pairs[4:6] == [(one_signal, background, base_s, current_background)] * 2
-    assert pairs[6:] == [(signal, one_background, current_signal, base_b)] * 2
+    assert pairs[2:4] == [(one_signal, background, base_s, current_background)] * 2
+    assert pairs[4:] == [(signal, one_background, current_signal, base_b)] * 2
     document = path.read_text()
-    assert document.count("<option ") == 5
-    assert document.count("data:image/png;base64,") == 8
-    assert document.count('alt="Full trigger ROC"') == 4
-    assert ">All datasets except JZ1</option>" in document
+    assert document.count("<option ") == 4
+    assert document.count("data:image/png;base64,") == 6
+    assert document.count('alt="Full trigger ROC"') == 3
     assert '<div data-roc-panel="0">' in document
-    assert document.count(' hidden><p>') == 4
+    assert document.count(' hidden><p>') == 3
     assert "No held-out events" in document
     assert "Per-dataset results" not in document
 
@@ -426,3 +417,45 @@ def test_veto_score_uses_vector_pt_and_eta_properties():
     assert matrix.feature_names[:2] == ["jet_pt", "jet_eta"]
     np.testing.assert_allclose(matrix.get_data().toarray()[:, :2], [[50., 0.], [5., 0.]])
     np.testing.assert_allclose(scored.bdt_score.to_list(), [[0.8, 0.2]])
+
+
+def test_signal_only_report_shows_thresholds_instead_of_empty_roc(tmp_path):
+    from calratiotriggerbdt.test.report import render_report
+
+    signal, current = WeightedCounter(2), WeightedCounter()
+    signal.add([1., 1.], [[True, True], [True, False]])
+    current.add([1., 1.], [[False, True]])
+    scan = dict(veto_signal=signal, veto_background=WeightedCounter(2),
+                current_trigger_signal=current, current_trigger_background=WeightedCounter(),
+                signal_datasets=["sig"], dataset_status={"sig": "Scored"},
+                per_dataset={"sig": (True, current, signal)}, score_cuts=np.array([0.2, 0.7]),
+                preselection_trigger="L1_jJ160", inclusive_background_yield=0, all_events=True,
+                fiducial=dict(lxy_min=0, lxy_max=1, pt_min=0, abs_eta_max=1, matched_jet_delta_r=0.4))
+    scan["full_trigger"] = scan.copy()
+    path = tmp_path / "signal.html"
+    render_report(scan, path)
+    assert "Signal efficiency by BDT threshold" in path.read_text()
+    assert 'alt="Full trigger signal efficiency"' in path.read_text()
+
+
+def test_operating_point_uses_background_limit_and_same_cut_in_both_views():
+    from calratiotriggerbdt.test.report import operating_point_rows
+
+    baseline, background, signal = WeightedCounter(), WeightedCounter(3), WeightedCounter(3)
+    baseline.add([1., 2., 1.], [[True, False, False]])
+    background.add([1., 2., 1.], [[True, True, False], [True, False, False], [False]*3])
+    signal.add([1., 1.], [[True, True], [True, False], [False, False]])
+    full = dict(veto_signal=signal, current_trigger_signal=baseline,
+                veto_background=background, current_trigger_background=baseline)
+    scan = dict(full, full_trigger=full, score_cuts=[0.1, 0.4, 0.9], dataset_status={"qcd": "Scored"})
+    rows = dict(operating_point_rows(scan))
+    assert rows["Minimum BDT score meeting the limit"] == "0.4"
+    assert rows["BDT background acceptance"].startswith("25.00000%")
+    assert rows["Full trigger BDT signal efficiency"].startswith("50.000%")
+    assert rows["After preselection BDT signal efficiency"].startswith("50.000%")
+    baseline.fired_weight[:] = 0
+    rows = dict(operating_point_rows(scan))
+    assert "No measured" in rows["BDT comparison"]
+    assert "illustrative" in rows["BDT reference cut"]
+    assert "Minimum BDT score meeting the limit" not in rows
+    assert "percentage points" not in rows["Full trigger BDT signal efficiency"]

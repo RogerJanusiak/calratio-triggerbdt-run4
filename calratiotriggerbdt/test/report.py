@@ -1,6 +1,7 @@
 import html
 from pathlib import Path
 
+import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.ticker import PercentFormatter
 
@@ -58,6 +59,58 @@ def build_roc_figure(signal, background, current_signal, current_background, pre
     return fig
 
 
+def operating_point_rows(scan):
+    """Choose a discrete cut from background alone, then use it in both views."""
+    full = scan["full_trigger"]
+    cuts = np.asarray(scan["score_cuts"])
+    background = full["veto_background"]
+    current = full["current_trigger_background"]
+    if full["veto_signal"].total_weight <= 0:
+        return [("BDT comparison", "No held-out signal available.")]
+    rows = []
+    matched = False
+    if current.total_weight <= 0 or background.total_weight <= 0:
+        index = int(np.argmin(abs(cuts - 0.75)))
+        rows.append(("BDT reference cut", f"{cuts[index]:.6g} (illustrative only, no background sample)"))
+    else:
+        incomplete = any(requested is not None and received < requested
+                         for received, requested in scan.get("file_coverage", {}).values())
+        if incomplete or any(status != "Scored" for status in scan["dataset_status"].values()):
+            return [("BDT comparison", "Incomplete dataset coverage. No matched cut reported.")]
+        target = current.efficiency()[0][0]
+        acceptance, error = background.efficiency()
+        if target <= 0:
+            index = int(np.argmin(abs(cuts - 0.75)))
+            rows.extend([
+                ("BDT comparison", "No measured positive background acceptance for the current trigger. "
+                 "Zero observed events cannot establish an equal-acceptance threshold."),
+                ("BDT reference cut", f"{cuts[index]:.6g} (illustrative only)"),
+            ])
+        else:
+            allowed = np.flatnonzero(acceptance <= target)
+            if not len(allowed):
+                return [("BDT comparison", "No scanned threshold meets the background limit.")]
+            index = allowed[np.argmin(cuts[allowed])]
+            matched = True
+            rows.extend([
+                ("Full-trigger background limit", f"{target:.5%} (current trigger)"),
+                ("Minimum BDT score meeting the limit", f"{cuts[index]:.6g}"),
+            ])
+        passing = background.fired_count[index]
+        measured = f"{acceptance[index]:.5%} ± {error[index]:.5%}" if passing else "No observed passes"
+        rows.append(("BDT background acceptance", f"{measured} ({passing:,} passing events)"))
+    for label, view in (("Full trigger", full), ("After preselection", scan)):
+        if view["veto_signal"].total_weight <= 0:
+            continue
+        eff, err = view["veto_signal"].efficiency()
+        baseline = view["current_trigger_signal"].efficiency()[0][0]
+        value = f"{eff[index]:.3%} ± {err[index]:.3%}"
+        if matched:
+            value += f" ({100 * (eff[index] - baseline):+.3f} percentage points vs current)"
+        rows.append((f"{label} BDT signal efficiency", value))
+    return rows
+
+
 def build_summary_rows(scan: dict) -> list[tuple[str, str]]:
     current_trigger_signal_efficiency, current_trigger_signal_efficiency_error = scan[
         "current_trigger_signal"
@@ -76,19 +129,33 @@ def build_summary_rows(scan: dict) -> list[tuple[str, str]]:
             f"{current_trigger_signal_efficiency[0]:.4%} +/- {current_trigger_signal_efficiency_error[0]:.4%}",
         ),
     ]
+    if scan["current_trigger_background"].total_weight <= 0:
+        rows[0] = ("Background acceptance", "No selected background events available")
+    elif scan["current_trigger_background"].fired_count[0] == 0:
+        rows[0] = (rows[0][0], "No observed passes")
     if scan.get("preselection_trigger") and scan["inclusive_background_yield"] > 0:
         full_acceptance = scan["current_trigger_background"].fired_weight[0] / scan["inclusive_background_yield"]
         rows.extend([
-            ("Background preselection", f'{scan["preselection_trigger"]}, matched jet pT ≥ 30 GeV'),
-            ("Background acceptance including preselection (scored datasets)", f"{100 * full_acceptance:.5g}%"),
+            ("Background preselection", scan["preselection_trigger"]),
+            ("Background acceptance including preselection (scored datasets)", f"{100 * full_acceptance:.5g}%" if full_acceptance else "No observed passes"),
         ])
     full_signal, full_signal_error = scan["full_trigger"]["current_trigger_signal"].efficiency()
     rows.append(("Full-trigger signal efficiency", f"{full_signal[0]:.4%} +/- {full_signal_error[0]:.4%}"))
+    if "score_cuts" in scan:
+        rows.extend(operating_point_rows(scan))
+    if "inclusive_counts" in scan:
+        rows.append(("Held-out event counts", f"{sum(scan['inclusive_counts'].values()):,} inclusive, "
+                     f"{sum(scan['event_counts'].values()):,} after preselection"))
+        for did, count in scan["inclusive_counts"].items():
+            is_signal, current, _ = scan["full_trigger"]["per_dataset"][did]
+            tag = parse_dataset(did, is_signal).tag
+            rows.append((f"{tag} held-out events",
+                         f"{count:,} inclusive, {scan['event_counts'][did]:,} after preselection, "
+                         f"{current.fired_count[0]:,} passed the current trigger"))
     window = "All eligible events" if scan["all_events"] else "Up to 10,000 eligible events per dataset"
     rows.append(("Held-out sample", window + ", excluding fetch-reserved training IDs by dataset, run and event."))
     fid = scan["fiducial"]
-    seed = (f'a ≥30 GeV jet matched to {scan["preselection_trigger"]}'
-            if scan["preselection_trigger"] else "no trigger preselection")
+    seed = scan["preselection_trigger"] or "no trigger preselection"
     rows.append(("Signal efficiency definition",
                  f"The full-trigger denominator includes all held-out signal events. The after-preselection "
                  f"denominator requires {seed} and at least one LLP with "
@@ -102,8 +169,10 @@ def build_summary_rows(scan: dict) -> list[tuple[str, str]]:
 def render_report(scan, report_path: Path):
     options = []
     panels = []
+    signal_only = not any(not item[0] for item in scan["per_dataset"].values())
+    heading = "Signal efficiency by BDT threshold" if signal_only else "Event-level ROC"
 
-    def plot(view, did, stage, background_override=None):
+    def plot(view, did, stage):
         signal, background = view["veto_signal"], view["veto_background"]
         current_signal, current_background = view["current_trigger_signal"], view["current_trigger_background"]
         if did is not None:
@@ -112,17 +181,27 @@ def render_report(scan, report_path: Path):
                 signal, current_signal = veto, current
             else:
                 background, current_background = veto, current
-        if background_override is not None:
-            background, current_background = background_override
+        if signal_only and signal.total_weight > 0:
+            fig = Figure(figsize=(8, 5))
+            ax = fig.subplots()
+            efficiency, error = signal.efficiency()
+            cuts = scan["score_cuts"]
+            ax.plot(cuts, efficiency, label="Veto BDT")
+            ax.fill_between(cuts, efficiency - error, efficiency + error, alpha=0.2)
+            ax.axhline(current_signal.efficiency()[0][0], linestyle="--", color="tab:orange",
+                       label="CalRatio track veto")
+            ax.set(xlabel="Minimum BDT score", ylabel="Signal efficiency", title=stage)
+            ax.set_ylim(bottom=0)
+            ax.yaxis.set_major_formatter(PercentFormatter(xmax=1))
+            ax.legend()
+            return f'<figure><img src="{figure_to_data_uri(fig)}" alt="{stage} signal efficiency"></figure>'
         if signal.total_weight <= 0 or background.total_weight <= 0:
             return f"<p>{stage} ROC requires positive signal and background totals.</p>"
         conditional = stage == "After preselection"
         window = 0.001
         if not conditional:
             selected = scan["veto_background"]
-            if background_override is not None:
-                selected = scan["background_without_jz1"][0]
-            elif did is not None and did not in scan["signal_datasets"]:
+            if did is not None and did not in scan["signal_datasets"]:
                 selected = scan["per_dataset"][did][2]
             if selected.total_weight > 0:
                 window *= selected.total_weight / background.total_weight
@@ -130,23 +209,17 @@ def render_report(scan, report_path: Path):
                                conditional, title=stage, x_window=window)
         return f'<figure><img src="{figure_to_data_uri(fig)}" alt="{stage} ROC"></figure>'
 
-    def add_panel(label, description, did=None, *, available=True, without_jz1=False):
+    def add_panel(label, description, did=None, *, available=True):
         key = len(options)
         options.append(f'<option value="{key}">{html.escape(label)}</option>')
         images = ""
-        if without_jz1:
-            full = scan["full_trigger"]
-            images = (plot(full, None, "Full trigger", full["background_without_jz1"])
-                      + plot(scan, None, "After preselection", scan["background_without_jz1"]))
-        elif available:
+        if available:
             images = plot(scan["full_trigger"], did, "Full trigger") + plot(scan, did, "After preselection")
         hidden = "" if key == 0 else " hidden"
         panels.append(f'<div data-roc-panel="{key}"{hidden}><p>{html.escape(description)}</p>{images}</div>')
 
-    add_panel("All datasets", "All contributing signal and background datasets.")
-    if "background_without_jz1" in scan:
-        add_panel("All datasets except JZ1",
-                  "All contributing signals, with JZ1 excluded from background acceptance.", without_jz1=True)
+    add_panel("All datasets", "Signal only. Background acceptance is unavailable."
+              if signal_only else "All contributing signal and background datasets.")
     for did, status in scan["dataset_status"].items():
         is_signal = did in scan["signal_datasets"]
         kind = "signal" if is_signal else "background"
@@ -157,9 +230,9 @@ def render_report(scan, report_path: Path):
         else:
             description = (f"{did} against all contributing backgrounds." if is_signal
                            else f"All contributing signals against {did}.")
-            add_panel(label, description, did)
+            add_panel(label, did if signal_only else description, did)
 
-    section = (f'<section class="card"><h2>Event-level ROC</h2>'
+    section = (f'<section class="card"><h2>{heading}</h2>'
                f'<label for="roc-dataset">Dataset </label><select id="roc-dataset">{"".join(options)}</select>'
                f'{"".join(panels)}'
                """<script>

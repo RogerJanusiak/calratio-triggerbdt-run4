@@ -26,3 +26,4 @@ calratiobdt.egg-info
 test_report*
 test_checkpoints_inclusive_all/
 test_checkpoints_inclusive_limited/
+/test_checkpoints_available_*/

@@ -199,9 +199,20 @@ class FakeUproot:
         return {"atlas_xaod_tree": FakeTree(self.chunks_by_file[file])}
 
 
+def _events(decisions):
+    return ak.Array([dict(passedPreselection=d, jet_pt=[40.], jet_emf=[0.1], track_pt=[3.])
+                     for d in decisions])
+
+
+def test_rejects_invalid_seed():
+    from calratiotriggerbdt.core.processing import seeded_events
+    with pytest.raises(ValueError, match="SMK"):
+        seeded_events(_events([0, -1]))
+
+
 def test_iter_chunks_yields_one_chunk_per_file_with_no_cap(monkeypatch):
-    chunk1 = ak.Array([{}, {}])
-    chunk2 = ak.Array([{}, {}, {}])
+    chunk1 = _events([0, 1])
+    chunk2 = _events([1, 1, 1])
     fake_uproot = FakeUproot({"file1": chunk1, "file2": chunk2})
     monkeypatch.setattr("calratiotriggerbdt.core.processing.uproot", fake_uproot)
 
@@ -213,7 +224,7 @@ def test_iter_chunks_yields_one_chunk_per_file_with_no_cap(monkeypatch):
 
 
 def test_iter_chunks_truncates_final_chunk_at_max_events(monkeypatch):
-    chunk = ak.Array([{}] * 5)
+    chunk = _events([0] + [1] * 4)
     fake_uproot = FakeUproot({"file1": chunk})
     monkeypatch.setattr("calratiotriggerbdt.core.processing.uproot", fake_uproot)
 
@@ -226,7 +237,7 @@ def test_iter_chunks_truncates_final_chunk_at_max_events(monkeypatch):
 
 def test_iter_chunks_stops_yielding_once_cap_reached(monkeypatch):
     """Once max_events is hit, iter_chunks stops yielding further chunks."""
-    chunk = ak.Array([{}] * 5)
+    chunk = _events([0] + [1] * 4)
     fake_uproot = FakeUproot({"file1": chunk, "file2": chunk})
     monkeypatch.setattr("calratiotriggerbdt.core.processing.uproot", fake_uproot)
 

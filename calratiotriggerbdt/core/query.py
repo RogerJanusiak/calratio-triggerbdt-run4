@@ -6,11 +6,15 @@ from contextlib import contextmanager
 from typing import Tuple, TypeVar
 
 from func_adl import ObjectStream, func_adl_callable
-from func_adl_servicex_xaodr25.xAOD.jet_v1 import Jet_v1
 from servicex import Sample, ServiceXSpec, deliver
 from servicex import dataset as sx_dataset
 
 from calratiotriggerbdt.core.config import FetchConfig
+from calratiotriggerbdt.core.versioning import get_run_version
+
+
+def servicex_name(name: str) -> str:
+    return f"run4_triggerbdt_{get_run_version()}_{name}"
 
 
 def servicex_dataset(dataset: str, config: FetchConfig):
@@ -33,6 +37,14 @@ class _DeliveryFailures(logging.Filter):
         self.terminal_messages = set()
 
     def filter(self, record):
+        show = self._filter(record)
+        if not show:
+            from calratiotriggerbdt.core.debug_logs import record_suppressed_log
+
+            record_suppressed_log(record)
+        return show
+
+    def _filter(self, record):
         message = record.getMessage()
         # The completion callback and asyncio can repeat the same terminal exception.
         if record.exc_info and str(record.exc_info[1]) in self.terminal_messages:
@@ -100,75 +112,34 @@ def deliver_all(
 T = TypeVar("T")
 
 
-def _add_decision_tool(s: ObjectStream[T]) -> ObjectStream[T]:
-    return s.MetaData(
-        {
-            "metadata_type": "inject_code",
-            "name": "trigger_decision_tool_hlt",
-            "header_includes": [
-                "TrigConfInterfaces/ITrigConfigTool.h",
-                "TrigDecisionTool/TrigDecisionTool.h",
-                "AsgTools/AnaToolHandle.h",
-                "xAODBase/IParticleContainer.h",
-                "xAODJet/Jet.h",
-                "xAODJet/JetContainer.h",
-            ],
-            "private_members": [
-                "asg::AnaToolHandle<TrigConf::ITrigConfigTool> m_trigConf;",
-                "asg::AnaToolHandle<Trig::TrigDecisionTool> m_trigDec;",
-            ],
-            "instance_initialization": [
-                'm_trigConf("TrigConf::xAODConfigTool/xAODConfigTool")',
-                'm_trigDec("Trig::TrigDecisionTool/TrigDecisionTool")',
-            ],
-            "initialize_lines": [
-                "ANA_CHECK (m_trigConf.initialize());",
-                'ANA_CHECK (m_trigDec.setProperty("ConfigTool", m_trigConf.getHandle()));',
-                'ANA_CHECK (m_trigDec.setProperty("TrigDecisionKey", "xTrigDecision"));',
-                'ANA_CHECK(m_trigDec.setProperty("NavigationFormat", std::string("TrigComposite")));',
-                'ANA_CHECK(m_trigDec.setProperty("HLTSummary", std::string("HLTNav_Summary_AODSlimmed")));',
-                "ANA_CHECK (m_trigDec.initialize());",
-            ],
-            "link_libraries": ["TrigDecisionToolLib", "TrigConfInterfaces", "xAODJet"],
-        }
-    )
-
-
-def _tdt_jet_passed_processor(
-    s: ObjectStream[T], a: ast.Call
+def _l1_tav_decision_processor(
+    stream: ObjectStream[T], call: ast.Call
 ) -> Tuple[ObjectStream[T], ast.Call]:
-    new_s = s.MetaData(
-        {
-            "metadata_type": "add_cpp_function",
-            "name": "tdt_jet_passed",
-            "include_files": ["TrigCompositeUtils/TrigCompositeUtils.h"],
-            "arguments": ["trigger", "offline_object", "container"],
-            "code": [
-                "bool passed = false;",
-                "if (m_trigDec->isPassed(trigger)) {",
-                "std::vector<TrigCompositeUtils::LinkInfo<xAOD::JetContainer>> features_vector = m_trigDec->features<xAOD::JetContainer>(trigger, TrigDefs::Physics, container);",
-                "double offline_eta = offline_object->eta();",
-                "double offline_phi = offline_object->phi();",
-                "for (const auto& linkInfo : features_vector) {",
-                "if (!linkInfo.link.isValid()) continue;",
-                "if (linkInfo.source == nullptr) continue;",
-                'if (linkInfo.source->name() != "H") continue;',
-                "const xAOD::Jet* jet = *(linkInfo.link);",
-                "double deta = jet->eta() - offline_eta;",
-                "double dphi = jet->phi() - offline_phi;",
-                "while (dphi > M_PI) dphi -= 2*M_PI;",
-                "while (dphi < -M_PI) dphi += 2*M_PI;",
-                "double dR = std::sqrt(deta*deta + dphi*dphi);",
-                "if (dR < 0.01) { passed = true; break; }",
-                "}",
-                "}",
-            ],
-            "result_name": "passed",
-            "return_type": "bool",
-        }
-    )
-    return (_add_decision_tool(new_s), a)
+    stream = stream.MetaData({
+        "metadata_type": "inject_code",
+        "name": "l1_tav_decision_library",
+        "link_libraries": ["xAODTrigger"],
+    })
+    stream = stream.MetaData({
+        "metadata_type": "add_cpp_function",
+        "name": "l1_tav_decision",
+        "include_files": ["xAODTrigger/TrigDecision.h"],
+        "arguments": ["ctp_id", "expected_smk"],
+        "code": [
+            "const xAOD::TrigDecision* trigger_decision = nullptr;",
+            'ANA_CHECK(evtStore()->retrieve(trigger_decision, "xTrigDecision"));',
+            "const auto& words = trigger_decision->tav();",
+            "const auto word_index = static_cast<std::size_t>(ctp_id / 32);",
+            "const bool valid_bit = trigger_decision->smk() == expected_smk && ctp_id >= 0 && word_index < words.size();",
+            "const int decision = valid_bit ? static_cast<int>((words[word_index] >> (ctp_id % 32)) & 1u) : -1;",
+        ],
+        "result_name": "decision",
+        "return_type": "int",
+    })
+    return stream, call
 
 
-@func_adl_callable(_tdt_jet_passed_processor)
-def tdt_jet_passed(trigger: str, offline_object: Jet_v1, container: str) -> bool: ...
+@func_adl_callable(_l1_tav_decision_processor)
+def l1_tav_decision(ctp_id: int, expected_smk: int) -> int:
+    """Return the recorded L1 accept bit, or -1 for an unexpected menu or missing bit."""
+    ...

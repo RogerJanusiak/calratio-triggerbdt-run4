@@ -18,6 +18,28 @@ LABEL = "signal"
 TRACK_SCORE_FEATURES = ["pt", "phi", "eta", "d0", "qOverP", "delta_z0", "theta"]
 
 
+def seed_mask(decisions):
+    if not np.all((decisions == 0) | (decisions == 1)):
+        raise ValueError("Unexpected L1 menu SMK or missing TAV bit")
+    return decisions == 1
+
+
+def seeded_events(events):
+    if "passedPreselection" not in events.fields:
+        raise ValueError("Run 4 inputs require passedPreselection. Refresh the ServiceX inputs.")
+    selected = events[seed_mask(events.passedPreselection)]
+    if ak.any(ak.num(selected.jet_pt) == 0) or ak.any(ak.num(selected.track_pt) == 0):
+        raise ValueError("Missing HLT jets or tracks in an L1-passing event")
+    if not ak.all(np.isfinite(selected.jet_emf)):
+        raise ValueError("Nonfinite EMFrac in an L1-passing event")
+    return selected
+
+
+# A PU200 JZ3 file can contain 50 million jet-track pairs. Bound the
+# Cartesian product in both training and scoring, without splitting events.
+EVENT_BATCH_SIZE = 32
+
+
 def iter_chunks(files, config: FetchConfig, dataset: str):
     max_events = config.max_events
     seen = 0
@@ -30,7 +52,8 @@ def iter_chunks(files, config: FetchConfig, dataset: str):
             if len(chunk) > remaining:
                 chunk = chunk[:remaining]
         seen += len(chunk)
-        yield chunk
+        for start in range(0, len(chunk), EVENT_BATCH_SIZE):
+            yield chunk[start:start + EVENT_BATCH_SIZE]
 
     logging.info(f"Read {seen:,} events from {dataset}")
 

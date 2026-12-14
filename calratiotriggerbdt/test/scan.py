@@ -11,7 +11,7 @@ import numpy as np
 import vector
 
 from calratiotriggerbdt.core.config import FetchConfig, parse_dataset
-from calratiotriggerbdt.core.processing import jets_near_llps, leading_truth_jet_pt, llp_fiducial_mask
+from calratiotriggerbdt.core.processing import seeded_events, jets_near_llps, leading_truth_jet_pt, llp_fiducial_mask
 from calratiotriggerbdt.core.weighting import expected_background_yield
 
 import calratiotriggerbdt.test.base_emulation as base_emulation
@@ -84,7 +84,7 @@ def _ensure_models(veto_model_path, track_model_path) -> None:
 def _run_on_process_pool(jobs, task_args, max_workers, on_worker_activity):
     with ProcessPoolExecutor(max_workers=max_workers) as pool:
         futures = {
-            pool.submit(_process_file, name, dataset, is_signal, file, entries, *task_args): name
+            pool.submit(_process_file_with_logs, name, dataset, is_signal, file, entries, *task_args): name
             for name, dataset, is_signal, file, entries in jobs
         }
         if futures and on_worker_activity is not None:
@@ -93,7 +93,18 @@ def _run_on_process_pool(jobs, task_args, max_workers, on_worker_activity):
             if on_worker_activity is not None:
                 remaining = len(futures) - finished
                 on_worker_activity(min(remaining, max_workers), max_workers)
-            yield futures[future], future.result()
+            result, debug_log = future.result()
+            if debug_log:
+                logging.getLogger(__name__).debug("Worker log for %s:\n%s", futures[future], debug_log)
+            yield futures[future], result
+
+
+def _process_file_with_logs(*args):
+    from calratiotriggerbdt.core.debug_logs import capture_debug_logs
+
+    with capture_debug_logs(echo=False) as logs:
+        result = _process_file(*args)
+    return result, logs.getvalue()
 
 
 def _dataset_weight_scale(
@@ -130,6 +141,7 @@ def _process_file(
             checkpoint.write(checkpoint_dir, name, dataset, file, result)
         return result
     except Exception as exc:
+        logging.getLogger(__name__).exception("Failed to score %s from %s", dataset, file)
         return {"error": f"{type(exc).__name__}: {exc}"}
 
 
@@ -155,14 +167,10 @@ def _score_file(
         inclusive_count += len(rows)
         raw_sum_of_weights += weights.sum()
         inclusive_weight_sq += np.dot(weights, weights)
+        rows = seeded_events(rows)
         if is_signal:
             has_fiducial_llp = ak.to_numpy(ak.any(llp_fiducial_mask(rows, config), axis=1))
             rows = rows[has_fiducial_llp]
-        if "passedPreselection" in rows.fields:
-            # ServiceX may serialize boolean decisions as numeric 0/1 values.
-            rows = rows[rows.passedPreselection == 1]
-        elif config.active_trigger:
-            raise ValueError("Inclusive results require passedPreselection. Refresh the ServiceX scoring inputs.")
         if not len(rows):
             continue
         event_count += len(rows)
@@ -234,6 +242,9 @@ def run_scan(
         checkpoint_dir = Path(checkpoint_dir)
         manifest = checkpoint.manifest_for(score_cuts, all_events, veto_emulation.veto_model_path,
                                            JET_PT_CUT, JET_PT_BINS, _llp_fiducial_params(config))
+        for key, path in (("veto", veto_emulation.veto_model_path), ("track", veto_emulation.track_model_path)):
+            if Path(path).is_file():
+                manifest[f"{key}_model_sha256"] = hashlib.sha256(Path(path).read_bytes()).hexdigest()
     split_hash = hashlib.sha256()
     status = {}
     coverage = {}
@@ -315,7 +326,7 @@ def run_scan(
                 on_dataset(name)
 
     if max_workers is None:
-        max_workers = _available_cpus()
+        max_workers = min(4, _available_cpus())
     task_args = (all_events, score_cuts, checkpoint_dir,
                  veto_emulation.veto_model_path, veto_emulation.track_model_path, config)
 
@@ -334,17 +345,6 @@ def run_scan(
 
     scan = _combine_datasets(config, score_cuts, datasets, partial, full_trigger=False)
     scan["full_trigger"] = _combine_datasets(config, score_cuts, datasets, partial, full_trigger=True)
-    backgrounds = [dataset for dataset, signal in datasets.values() if not signal]
-    remaining = [dataset for dataset in backgrounds if parse_dataset(dataset, False).tag != "JZ1"]
-    if len(remaining) < len(backgrounds):
-        for view in (scan, scan["full_trigger"]):
-            background = WeightedCounter(len(score_cuts))
-            current = WeightedCounter()
-            for dataset in remaining:
-                _, base, veto = view["per_dataset"][dataset]
-                background += veto
-                current += base
-            view["background_without_jz1"] = (background, current)
     scan["all_events"] = all_events
     scan["file_coverage"] = coverage
     scan["dataset_status"] = status
@@ -410,6 +410,6 @@ def _combine_datasets(config, score_cuts, datasets, partial, *, full_trigger):
         "display_cut_index": int(np.argmin(np.abs(np.asarray(score_cuts) - 0.75))),
         "per_dataset": per_dataset,
         "fiducial": _llp_fiducial_params(config),
-        "preselection_trigger": config.active_trigger,
+        "preselection_trigger": config.seed_name,
         "inclusive_counts": {dataset: partial[name]["inclusive_count"] for name, (dataset, _) in datasets.items()},
     }
