@@ -315,8 +315,11 @@ def test_bundled_pu200_background_catalog_and_pmg_weights():
     expected = {
         801167: (1965, 2582600000 * 0.01006532),
         801168: (975, 28528000 * 0.01190834),
+        801169: (976, 280140 * 0.01374964),
     }
-    assert len(config.background) == 2
+    assert len(config.background) == 3
+    assert {parse_dataset(d, True).dsid for d in config.signal} == {537838, 537850}
+    assert len(config.signal) == 2
     assert set(config.background_xsec) == set(expected)
     assert set(config.file_lists) == set(config.signal + config.background)
     assert {parse_dataset(d, False).dsid for d in config.background} == set(expected)
