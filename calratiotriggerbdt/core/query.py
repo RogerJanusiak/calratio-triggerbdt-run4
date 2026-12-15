@@ -13,7 +13,9 @@ from calratiotriggerbdt.core.config import FetchConfig
 from calratiotriggerbdt.core.versioning import get_run_version
 
 
-def servicex_name(name: str) -> str:
+def servicex_name(name: str, input_format: str = "aod") -> str:
+    if input_format == "daod":
+        name = f"DAOD_{name}"
     return f"run4_triggerbdt_{get_run_version()}_{name}"
 
 

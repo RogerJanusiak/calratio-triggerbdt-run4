@@ -1,6 +1,7 @@
-"""Inclusive Run 4 AOD projection shared by training and evaluation."""
+"""Inclusive Run 4 AOD and DAOD projection shared by training and evaluation."""
 from dataclasses import dataclass
 
+from func_adl_servicex_xaodr25.trigger import tdt_chain_fired
 from func_adl import func_adl_callable
 from func_adl_servicex_xaodr25 import FADLStream, FuncADLQueryPHYS, cpp_float
 from func_adl_servicex_xaodr25.xAOD.eventinfo_v1 import EventInfo_v1
@@ -64,6 +65,9 @@ def build_query(config: FetchConfig, is_signal: bool = False):
         )
     )
 
+    if config.input_format == "daod":
+        return _daod_projection(query_preselection, config.trigger, is_signal)
+
     ctp_id = config.seed_ctp_id
     smk = config.seed_menu_smk
 
@@ -124,6 +128,106 @@ def build_query(config: FetchConfig, is_signal: bool = False):
             "jet_phi": [j.phi() for j in e.jets],
             "jet_timing": [jet_timing_or_nan(j) for j in e.jets],
             "jet_width": [MISSING_JET_WIDTH for j in e.jets],
+            "jet_emf": [j.getAttribute[cpp_float]("EMFrac") for j in e.jets],
+
+            "truth_jet_pt": [j.pt() / 1000.0 for j in e.truth_jets],
+
+            "track_pt": [t.pt() / 1000.0 for t in e.tracks],
+            "track_eta": [t.eta() for t in e.tracks],
+            "track_phi": [t.phi() for t in e.tracks],
+            "track_d0": [t.d0() for t in e.tracks],
+            "track_z0": [t.z0() for t in e.tracks],
+            "track_theta": [t.theta() for t in e.tracks],
+            "track_qOverP": [t.qOverP() for t in e.tracks],
+            "track_vz": [t.vz() for t in e.tracks],
+            "track_pv_z": [
+                (
+                    e.primary_vertices.Where(lambda v: v.vertexType() == 1).First().z()
+                    if e.primary_vertices.Where(lambda v: v.vertexType() == 1).Count() > 0
+                    else -999.0
+                )
+                for t in e.tracks
+            ],
+        }
+    )
+
+
+@dataclass
+class DAODEvent(TopLevelEvent):
+    passed: bool
+
+
+def _daod_projection(events, trigger, is_signal):
+    # Keep failed events for the full-trigger denominator. Never match offline jets to HLT.
+    if trigger:
+        selected = events.Select(lambda e: DAODEvent(
+            event_info=e.event_info, jets=e.jets, tracks=e.tracks,
+            primary_vertices=e.primary_vertices, truth_jets=e.truth_jets, llps=e.llps,
+            passed=tdt_chain_fired(trigger),
+        ))
+    else:
+        selected = events.Select(lambda e: DAODEvent(
+            event_info=e.event_info, jets=e.jets, tracks=e.tracks,
+            primary_vertices=e.primary_vertices, truth_jets=e.truth_jets, llps=e.llps,
+            passed=True,
+        ))
+    if is_signal:
+        return selected.Select(
+            lambda e: {
+                "runNumber": e.event_info.runNumber(),
+                "eventNumber": e.event_info.eventNumber(),
+                "mcEventWeight": e.event_info.mcEventWeight(0),
+                "passedPreselection": e.passed,
+                "mu": e.event_info.averageInteractionsPerCrossing(),
+
+                "jet_pt": [j.pt() / 1000.0 for j in e.jets],
+                "jet_eta": [j.eta() for j in e.jets],
+                "jet_phi": [j.phi() for j in e.jets],
+                "jet_timing": [jet_timing_or_nan(j) for j in e.jets],
+                "jet_width": [j.getAttribute[cpp_float]("Width") for j in e.jets],
+                "jet_emf": [j.getAttribute[cpp_float]("EMFrac") for j in e.jets],
+
+                "truth_jet_pt": [j.pt() / 1000.0 for j in e.truth_jets],
+
+                "llp_pt": [p.pt() / 1000.0 for p in e.llps],
+                "llp_eta": [p.eta() for p in e.llps],
+                "llp_phi": [p.phi() for p in e.llps],
+                "llp_Lxy": [
+                    p.decayVtx().perp() if p.hasDecayVtx() else 0.0 for p in e.llps
+                ],
+
+                "track_pt": [t.pt() / 1000.0 for t in e.tracks],
+                "track_eta": [t.eta() for t in e.tracks],
+                "track_phi": [t.phi() for t in e.tracks],
+                "track_d0": [t.d0() for t in e.tracks],
+                "track_z0": [t.z0() for t in e.tracks],
+                "track_theta": [t.theta() for t in e.tracks],
+                "track_qOverP": [t.qOverP() for t in e.tracks],
+                "track_vz": [t.vz() for t in e.tracks],
+                "track_pv_z": [
+                    (
+                        e.primary_vertices.Where(lambda v: v.vertexType() == 1).First().z()
+                        if e.primary_vertices.Where(lambda v: v.vertexType() == 1).Count() > 0
+                        else -999.0
+                    )
+                    for t in e.tracks
+                ],
+            }
+        )
+
+    return selected.Select(
+        lambda e: {
+            "runNumber": e.event_info.runNumber(),
+            "eventNumber": e.event_info.eventNumber(),
+            "mcEventWeight": e.event_info.mcEventWeight(0),
+            "passedPreselection": e.passed,
+            "mu": e.event_info.averageInteractionsPerCrossing(),
+
+            "jet_pt": [j.pt() / 1000.0 for j in e.jets],
+            "jet_eta": [j.eta() for j in e.jets],
+            "jet_phi": [j.phi() for j in e.jets],
+            "jet_timing": [jet_timing_or_nan(j) for j in e.jets],
+            "jet_width": [j.getAttribute[cpp_float]("Width") for j in e.jets],
             "jet_emf": [j.getAttribute[cpp_float]("EMFrac") for j in e.jets],
 
             "truth_jet_pt": [j.pt() / 1000.0 for j in e.truth_jets],

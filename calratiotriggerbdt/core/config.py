@@ -5,6 +5,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Optional
 
+import typer
 import yaml
 
 
@@ -40,6 +41,15 @@ AOD_CONTAINERS = InputContainers(
     tracks="HLT_IDTrack_FS_FTF",
     llps="TruthParticles",
 )
+DAOD_CONTAINERS = InputContainers(
+    jets="AntiKt4EMTopoJets",
+    tracks="InDetTrackParticles",
+    llps="TruthBSMWithDecayParticles",
+    truth_jets="AntiKt4TruthJets",
+)
+DEFAULT_DAOD_CONFIG_FILE = DEFAULT_CONFIG_FILE.with_name("samples_daod.yaml")
+DEFAULT_DAOD_MODEL_PATH = Path("models/veto_bdt_daod.json")
+DEFAULT_DAOD_OUTPUT_DIR = Path("training_data_daod")
 MISSING_JET_WIDTH = -999.0
 
 _SPECIAL_KEYS = {"samples", "num_files_overrides", "signal", "background", "file_lists", "file_lists_file"}
@@ -51,6 +61,8 @@ class FetchConfig:
     signal: list[str] = field(default_factory=list)
     background: list[str] = field(default_factory=list)
 
+    input_format: str = "aod"
+    trigger: Optional[str] = "L1_jJ160"
     seed_ctp_id: int = 148
     seed_menu_smk: int = 167914670
     seed_name: str = "L1_jJ160"
@@ -82,12 +94,14 @@ class FetchConfig:
 
     def __post_init__(self):
         self.output_dir = Path(self.output_dir)
+        if self.input_format not in ("aod", "daod"):
+            raise ValueError("Expected input_format aod or daod")
         if self.seed_ctp_id < 0 or self.seed_menu_smk < 0:
             raise ValueError("Expected nonnegative L1 CTP ID and menu SMK")
 
     @property
     def containers(self) -> InputContainers:
-        base = AOD_CONTAINERS
+        base = DAOD_CONTAINERS if self.input_format == "daod" else AOD_CONTAINERS
         if self.jet_container:
             return replace(base, jets=self.jet_container)
         return base
@@ -247,3 +261,19 @@ def build_fetch_plan(
         )
 
     return plan, n_skip
+
+
+def load_study_config(path: Optional[Path], daod: bool) -> FetchConfig:
+    config = load_config(path or (DEFAULT_DAOD_CONFIG_FILE if daod else DEFAULT_CONFIG_FILE))
+    if daod:
+        config.input_format = "daod"
+        if config.output_dir == DEFAULT_OUTPUT_DIR:
+            config.output_dir = DEFAULT_DAOD_OUTPUT_DIR
+    elif config.input_format == "daod":
+        raise typer.BadParameter("Pass --daod for a DAOD config.")
+    for did, _ in config.datasets():
+        if daod and re.search(r"[._]AOD[._]", did):
+            raise typer.BadParameter(f"DAOD mode received an AOD dataset: {did}")
+        if not daod and ".DAOD_" in did:
+            raise typer.BadParameter(f"Pass --daod for {did}")
+    return config

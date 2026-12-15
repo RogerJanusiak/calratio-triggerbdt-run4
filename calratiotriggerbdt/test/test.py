@@ -5,7 +5,7 @@ import numpy as np
 import typer
 from rich.progress import BarColumn, MofNCompleteColumn, Progress, TimeElapsedColumn
 
-from calratiotriggerbdt.core.config import DEFAULT_CONFIG_FILE, DEFAULT_VETO_MODEL_PATH, set_logging
+from calratiotriggerbdt.core.config import DEFAULT_DAOD_MODEL_PATH, DEFAULT_VETO_MODEL_PATH, set_logging
 from calratiotriggerbdt.core.report_paths import report_path_for
 
 app = typer.Typer()
@@ -21,13 +21,13 @@ SCORE_CUTS = np.concatenate([
 
 @app.command(name="test")
 def test(
-    config_file: Path = typer.Option(
-        DEFAULT_CONFIG_FILE, "--config", "-c", exists=True,
-        help="YAML config listing the signal/background datasets (defaults to calratiotriggerbdt/core/samples.yaml)",
+    config_file: Optional[Path] = typer.Option(
+        None, "--config", "-c", exists=True,
+        help="YAML config listing the signal/background datasets (defaults to samples_daod.yaml with --daod, samples.yaml otherwise)",
     ),
     training_dir: Optional[Path] = typer.Option(None, "--training-dir", help="Fetch outputs used to train this model."),
-    veto_model: Path = typer.Option(
-        DEFAULT_VETO_MODEL_PATH, "--model", "-m",
+    veto_model: Optional[Path] = typer.Option(
+        None, "--model", "-m",
         help="Trained veto BDT to score (defaults to rjbdt train's own default --output path). "
         "Not required with --fetch-only, since that never touches it",
     ),
@@ -40,7 +40,7 @@ def test(
         help="Score all held-out events (default), or up to 10,000 per dataset with --limited-events.",
     ),
     daod: bool = typer.Option(
-        False, "--daod", help="Use the DAOD report filename. Input selection is unchanged.",
+        False, "--daod", help="Use offline DAOD inputs and jet width.",
     ),
     report_path: Optional[Path] = typer.Option(
         None, "--report-path", "-r",
@@ -70,6 +70,7 @@ def test(
 ):
     """Score the veto BDT and the current trigger emulation on held-out data, and write a report."""
     set_logging(verbosity)
+    veto_model = veto_model or (DEFAULT_DAOD_MODEL_PATH if daod else DEFAULT_VETO_MODEL_PATH)
     report_path = report_path or report_path_for("test", daod)
 
     from calratiotriggerbdt.core.debug_logs import record_report_debug_logs
@@ -80,7 +81,7 @@ def test(
 
         import calratiotriggerbdt.test.queries as queries
         import calratiotriggerbdt.test.veto_emulation as veto_emulation
-        from calratiotriggerbdt.core.config import load_config
+        from calratiotriggerbdt.core.config import load_study_config
 
         if not fetch_only:
             from calratiotriggerbdt.test.scan import run_scan
@@ -99,14 +100,16 @@ def test(
             veto_emulation.veto_model_path = veto_model
             veto_emulation._veto_bdt = None
 
-        config = load_config(config_file)
+        config = load_study_config(config_file, daod)
         if training_dir is not None:
             config.output_dir = training_dir
         if checkpoint_dir is None:
             mode = "all" if all_events else "limited"
             checkpoint_dir = Path(f"test_checkpoints_inclusive_{mode}")
             legacy_dir = Path(f"results_checkpoints_inclusive_{mode}")
-            if not checkpoint_dir.exists() and legacy_dir.is_dir():
+            if daod:
+                checkpoint_dir = checkpoint_dir / "daod"
+            elif not checkpoint_dir.exists() and legacy_dir.is_dir():
                 checkpoint_dir = legacy_dir
         if all_events:
             config = replace(config, num_files=None, num_files_overrides={})
@@ -117,7 +120,7 @@ def test(
                 num_files_overrides={d: n * num_files_multiplier for d, n in config.num_files_overrides.items()},
             )
 
-        print(f"Fetching Run 4 AOD inputs from {len(config.datasets())} datasets")
+        print(f"Fetching Run 4 {config.input_format.upper()} inputs from {len(config.datasets())} datasets")
         delivered = queries.deliver_all(queries.build_samples(config), config, fail_if_incomplete=True)
         print(f"Delivered {len(delivered)} datasets")
 

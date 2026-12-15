@@ -265,7 +265,7 @@ def test_on_resume_progress_ticks_once_per_dataset_in_order():
     delivered = {f"000{i}_mH1_mS1_ct1": [f"f{i}"] for i in range(1, 4)}
     calls = []
 
-    with patch("calratiotriggerbdt.test.scan.queries.dataset_name", side_effect=lambda i, t: f"000{i}_{t}"), \
+    with patch("calratiotriggerbdt.test.scan.queries.dataset_name", side_effect=lambda i, t, fmt: f"000{i}_{t}"), \
          patch("calratiotriggerbdt.test.scan.heldout_files", return_value=[("f", None)]), \
          patch("calratiotriggerbdt.test.scan._run_on_process_pool", return_value=iter([])):
         run_scan(
@@ -409,7 +409,7 @@ def test_veto_score_uses_vector_pt_and_eta_properties():
     from tests.fetch.test_processing import load_tiny_track_model, make_full_chunk
 
     jets = make_full_chunk(is_signal=False)
-    model = Mock()
+    model = Mock(feature_names=None)
     model.predict.return_value = np.array([0.8, 0.2])
     with patch("calratiotriggerbdt.test.veto_emulation.load_models", return_value=(load_tiny_track_model(), model)):
         scored = score(jets)

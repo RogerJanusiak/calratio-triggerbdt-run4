@@ -261,7 +261,7 @@ def run_scan(
         if i > 1 and on_resume_progress is not None:
             on_resume_progress(i - 1, len(all_datasets))
         info = parse_dataset(dataset, is_signal)
-        name = queries.dataset_name(i, info.tag)
+        name = queries.dataset_name(i, info.tag, config.input_format)
         expected_files = config.file_lists.get(dataset)
         requested = (len(expected_files[:config.num_files_for(dataset)])
                      if expected_files is not None else config.num_files_for(dataset))
@@ -410,6 +410,6 @@ def _combine_datasets(config, score_cuts, datasets, partial, *, full_trigger):
         "display_cut_index": int(np.argmin(np.abs(np.asarray(score_cuts) - 0.75))),
         "per_dataset": per_dataset,
         "fiducial": _llp_fiducial_params(config),
-        "preselection_trigger": config.seed_name,
+        "preselection_trigger": config.trigger if config.input_format == "daod" else config.seed_name,
         "inclusive_counts": {dataset: partial[name]["inclusive_count"] for name, (dataset, _) in datasets.items()},
     }

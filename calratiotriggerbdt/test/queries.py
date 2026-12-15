@@ -11,8 +11,8 @@ from calratiotriggerbdt.core.aod import build_query as get_full_query
 from calratiotriggerbdt.core.processing import seed_mask
 
 
-def dataset_name(index: int, tag: str) -> str:
-    return servicex_name(f"{index:04d}_{tag}")
+def dataset_name(index: int, tag: str, input_format: str = "aod") -> str:
+    return servicex_name(f"{index:04d}_{tag}", input_format)
 
 
 def build_samples(config: FetchConfig) -> list[Sample]:
@@ -21,7 +21,7 @@ def build_samples(config: FetchConfig) -> list[Sample]:
         info = parse_dataset(dataset, is_signal)
         samples.append(
             Sample(
-                Name=dataset_name(i, info.tag),
+                Name=dataset_name(i, info.tag, config.input_format),
                 Dataset=servicex_dataset(dataset, config),
                 Query=get_full_query(config, info.is_signal),
             )
@@ -61,6 +61,8 @@ def background_preselection_efficiencies(config: FetchConfig, scoring_files: dic
         if efficiency is not None:
             efficiencies[dataset] = efficiency
             continue
+        if config.input_format == "daod":
+            raise ValueError("DAOD inputs require passedPreselection")
         query = FuncADLQueryPHYS().Select(lambda e: {
             "weight": e.EventInfo("EventInfo").mcEventWeight(0),
             "passed": l1_tav_decision(ctp_id, smk),
@@ -86,7 +88,7 @@ def iter_data(config: FetchConfig, all_events: bool = True, on_dataset=None):
 
     for i, (dataset, is_signal) in enumerate(config.datasets(), 1):
         info = parse_dataset(dataset, is_signal)
-        name = dataset_name(i, info.tag)
+        name = dataset_name(i, info.tag, config.input_format)
         if on_dataset is not None:
             on_dataset(name)
         batches = [rows for file, entries in heldout_files(results[name], config.output_dir, dataset, all_events)

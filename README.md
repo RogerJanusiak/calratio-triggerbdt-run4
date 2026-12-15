@@ -1,4 +1,4 @@
-# CalRatio BDT for Run 4 AOD
+# CalRatio BDT for Run 4 AOD and DAOD
 
 The `rjbdt` CLI fetches training data, trains the per-jet veto BDT, scores held-out events, and combines the reports.
 
@@ -135,7 +135,20 @@ The site root redirects to `aod.html` and preserves the selected tab. Use the AO
 | Test | `pages/run4_aod_test_report.html` | `pages/run4_daod_test_report.html` |
 | Pages | `pages/site/aod.html` | `pages/site/daod.html` |
 
-For fetch, train and test, `--daod` changes only the default report filename. It does not select datasets or change model features. Configure the intended inputs separately and keep data, checkpoints and model paths distinct for each study. An explicit `--report-path` overrides the stage filename. For older unprefixed reports, pass the input paths explicitly to `rjbdt pages` to avoid mixing studies.
+## Run 4 DAOD study
+
+`--daod` selects [the PU200 JETM42 derivations](calratiotriggerbdt/core/samples_daod.yaml) matching both AOD signal points and JZ2–JZ4 at `s4680_r17880_p7427`. The bundled Rucio replica list contains 13 and 11 signal files and 159, 77 and 85 background files. Fetch reads one file per dataset by default and reserves up to 5,000 events. Test uses the full lists and excludes reserved IDs.
+
+```bash
+rjbdt fetch --daod
+rjbdt train --daod
+rjbdt test --daod
+rjbdt pages --daod
+```
+
+Fetch and test use the same inclusive projection. The DAOD query reads the recorded `L1_jJ160` decision by name, without HLT jet matching. Only passing events produce training rows. Failures remain in the full-trigger denominator. Set `trigger: null` in a DAOD config to disable the seed. Use fresh data and checkpoints when changing the seed or input collections.
+
+DAOD uses `AntiKt4EMTopoJets`, `InDetTrackParticles`, `TruthBSMWithDecayParticles` and `AntiKt4TruthJets`. DAOD training includes jet width and saves `models/veto_bdt_daod.json`. AOD training drops the unavailable width feature. Scoring follows the saved feature names for compatibility with older models. DAOD defaults to `training_data_daod/` and a separate `daod/` checkpoint directory. Use the same custom `--config` throughout a study. An explicit `--report-path` overrides the stage filename.
 
 Commit the updated file under `pages/site/` and merge its pull request to publish it.
 

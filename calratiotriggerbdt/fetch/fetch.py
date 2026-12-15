@@ -4,7 +4,7 @@ from typing import Optional
 import typer
 from rich.progress import track
 
-from calratiotriggerbdt.core.config import DEFAULT_CONFIG_FILE, set_logging
+from calratiotriggerbdt.core.config import set_logging
 from calratiotriggerbdt.core.report_paths import report_path_for
 
 from .clear import clear
@@ -27,9 +27,9 @@ def run_plan(plan, n_total: int, config, model) -> tuple[int, int, int]:
     results = deliver_all(samples, config, fail_if_incomplete=True)
     for item in track(plan, description="Processing datasets"):
         try:
-            if not results[servicex_name(item.name)]:
+            if not results[servicex_name(item.name, config.input_format)]:
                 raise ValueError("ServiceX returned no files")
-            files = list(results[servicex_name(item.name)])
+            files = list(results[servicex_name(item.name, config.input_format)])
             if item.dataset in config.file_lists:
                 requested = config.file_lists[item.dataset][:config.num_files_for(item.dataset)]
                 received = len(set(files))
@@ -49,13 +49,13 @@ def run_plan(plan, n_total: int, config, model) -> tuple[int, int, int]:
 @app.callback(invoke_without_command=True)
 def fetch(
     ctx: typer.Context,
-    config_file: Path = typer.Option(
-        DEFAULT_CONFIG_FILE,
+    config_file: Optional[Path] = typer.Option(
+        None,
         "--config",
         "-c",
         exists=True,
         help="YAML config listing the signal/background datasets "
-        "(defaults to calratiotriggerbdt/core/samples.yaml)",
+        "(defaults to samples_daod.yaml with --daod, samples.yaml otherwise)",
     ),
     output_dir: Optional[Path] = typer.Option(
         None, "--output-dir", "-d", help="Override output_dir from the config"
@@ -72,7 +72,7 @@ def fetch(
         help="Only fetch datasets whose DID contains this substring (e.g. 'JZ4')",
     ),
     daod: bool = typer.Option(
-        False, "--daod", help="Use the DAOD report filename. Input selection is unchanged.",
+        False, "--daod", help="Use offline DAOD inputs and jet width.",
     ),
     report_path: Optional[Path] = typer.Option(
         None,
@@ -104,12 +104,12 @@ def fetch(
     with using_run_version(version), record_report_debug_logs(report_path if report else None):
         from calratiotriggerbdt.core.config import (
             build_fetch_plan,
-            load_config,
+            load_study_config,
             validate_output_dir,
         )
         from .query import load_track_model
 
-        config = load_config(config_file)
+        config = load_study_config(config_file, daod)
 
         if output_dir is not None:
             config.output_dir = output_dir
@@ -130,7 +130,7 @@ def fetch(
         if not config.track_model.exists():
             raise FileNotFoundError(f"Track-pileup model not found: {config.track_model}")
 
-        print(f"Fetching Run 4 AOD jets from {config.containers.jets}")
+        print(f"Fetching Run 4 {config.input_format.upper()} jets from {config.containers.jets}")
         model = load_track_model(config.track_model)
         plan, n_skip = build_fetch_plan(datasets, config)
         print(f"{len(plan)} to fetch, {n_skip} already fetched (skipped)")
