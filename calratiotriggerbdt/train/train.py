@@ -37,7 +37,7 @@ def train(
         help="If set, also save the diagnostic plots here as standalone PNGs",
     ),
     daod: bool = typer.Option(
-        False, "--daod", help="Use offline DAOD inputs and jet width.",
+        False, "--daod", help="Train DAOD models with and without jet width on the same events.",
     ),
     report_path: Optional[Path] = typer.Option(
         None,

@@ -31,3 +31,4 @@ test_checkpoints_inclusive_limited/
 /pages/run4_daod_*_report.html
 training_data_daod/
 /models/veto_bdt_daod.json
+/models/veto_bdt_daod_without_width.json

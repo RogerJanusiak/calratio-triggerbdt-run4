@@ -346,6 +346,7 @@ def run_scan(
     scan = _combine_datasets(config, score_cuts, datasets, partial, full_trigger=False)
     scan["full_trigger"] = _combine_datasets(config, score_cuts, datasets, partial, full_trigger=True)
     scan["all_events"] = all_events
+    scan["heldout_digest"] = split_hash.hexdigest()
     scan["file_coverage"] = coverage
     scan["dataset_status"] = status
     return scan

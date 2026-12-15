@@ -10,7 +10,10 @@ from calratiotriggerbdt.test.utils import colors
 from calratiotriggerbdt.core.config import parse_dataset
 
 
-def build_roc_figure(signal, background, current_signal, current_background, preselection, *, title="After preselection", x_window=0.001) -> Figure:
+def build_roc_figure(
+    signal, background, current_signal, current_background, preselection, *,
+    title="After preselection", x_window=0.001, without_width=None,
+) -> Figure:
     import matplotlib.pyplot as plt
 
     signal_efficiency, signal_efficiency_error = signal.efficiency()
@@ -30,8 +33,15 @@ def build_roc_figure(signal, background, current_signal, current_background, pre
         linewidth=2,
         markersize=5,
         capsize=3,
-        label="Veto BDT scan",
+        label="Veto BDT scan" if without_width is None else "With jet width",
     )
+
+    if without_width is not None:
+        other_signal, other_background = without_width
+        y, dy = other_signal.efficiency()
+        x, dx = other_background.efficiency()
+        ax.errorbar(x, y, xerr=dx, yerr=dy, fmt="s--", color=colors["calratio"],
+                    markersize=4, capsize=2, label="Without jet width")
 
     ax.errorbar(
         [current_trigger_background_acceptance[0]],
@@ -166,27 +176,72 @@ def build_summary_rows(scan: dict) -> list[tuple[str, str]]:
     return rows
 
 
-def render_report(scan, report_path: Path):
+def _roc_counters(view, did):
+    signal, background = view["veto_signal"], view["veto_background"]
+    current_signal, current_background = view["current_trigger_signal"], view["current_trigger_background"]
+    if did is not None:
+        is_signal, current, veto = view["per_dataset"][did]
+        if is_signal:
+            signal, current_signal = veto, current
+        else:
+            background, current_background = veto, current
+    return signal, background, current_signal, current_background
+
+
+def _width_comparison(stage, cuts, primary, companion):
+    current_signal, current_background = primary[2:]
+    limit = current_background.efficiency()[0][0]
+    baseline = current_signal.efficiency()[0][0]
+    if not np.isfinite(limit) or limit <= 0:
+        return f"<p>{stage} comparison unavailable. No positive background limit measured.</p>"
+    rows = []
+    efficiencies = []
+    for label, (signal, background) in [("With jet width", primary[:2]), ("Without jet width", companion)]:
+        acceptance = background.efficiency()[0]
+        efficiency, error = signal.efficiency()
+        eligible = np.flatnonzero(acceptance <= limit)
+        if not eligible.size:
+            return f"<p>{stage} comparison unavailable. No scanned cut meets the background limit for the model {label.lower()}.</p>"
+        i = eligible[np.argmin(np.asarray(cuts)[eligible])]
+        efficiencies.append(efficiency[i])
+        rows.append(f"<tr><td>{label}</td><td>{cuts[i]:.6g}</td><td>{acceptance[i]:.5%}</td>"
+                    f"<td>{efficiency[i]:.4%} ± {error[i]:.4%}</td>"
+                    f"<td>{100 * (efficiency[i] - baseline):+.4f} pp</td></tr>")
+    delta = 100 * (efficiencies[0] - efficiencies[1])
+    return (f"<h3>{stage} · Jet width effect {delta:+.4f} percentage points</h3>"
+            f"<p>With minus without jet width. Each row uses the lowest scanned score cut with background acceptance "
+            f"at or below the current trigger’s background acceptance ({limit:.5%}). "
+            f"Current signal efficiency is {baseline:.4%}.</p>"
+            '<div style="overflow-x:auto"><table style="max-width:none"><thead><tr>'
+            '<th>Model</th><th>Score cut</th><th>Background acceptance</th>'
+            '<th>Signal efficiency</th><th>Gain vs current</th></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table></div>')
+
+
+def render_report(scan, report_path: Path, *, without_width=None):
+    if without_width is not None:
+        if any(scan[key] != without_width[key] for key in ("heldout_digest", "event_counts", "inclusive_counts")):
+            raise ValueError("Jet width scans must use identical held-out events")
     options = []
     panels = []
     signal_only = not any(not item[0] for item in scan["per_dataset"].values())
     heading = "Signal efficiency by BDT threshold" if signal_only else "Event-level ROC"
 
     def plot(view, did, stage):
-        signal, background = view["veto_signal"], view["veto_background"]
-        current_signal, current_background = view["current_trigger_signal"], view["current_trigger_background"]
-        if did is not None:
-            is_signal, current, veto = view["per_dataset"][did]
-            if is_signal:
-                signal, current_signal = veto, current
-            else:
-                background, current_background = veto, current
+        primary = _roc_counters(view, did)
+        signal, background, current_signal, current_background = primary
+        other = None
+        if without_width is not None:
+            alternate = without_width if stage == "After preselection" else without_width["full_trigger"]
+            other = _roc_counters(alternate, did)[:2]
         if signal_only and signal.total_weight > 0:
             fig = Figure(figsize=(8, 5))
             ax = fig.subplots()
             efficiency, error = signal.efficiency()
             cuts = scan["score_cuts"]
-            ax.plot(cuts, efficiency, label="Veto BDT")
+            ax.plot(cuts, efficiency, label="With jet width" if other else "Veto BDT")
+            if other:
+                ax.plot(cuts, other[0].efficiency()[0], "--", label="Without jet width")
             ax.fill_between(cuts, efficiency - error, efficiency + error, alpha=0.2)
             ax.axhline(current_signal.efficiency()[0][0], linestyle="--", color="tab:orange",
                        label="CalRatio track veto")
@@ -206,8 +261,16 @@ def render_report(scan, report_path: Path):
             if selected.total_weight > 0:
                 window *= selected.total_weight / background.total_weight
         fig = build_roc_figure(signal, background, current_signal, current_background,
-                               conditional, title=stage, x_window=window)
-        return f'<figure><img src="{figure_to_data_uri(fig)}" alt="{stage} ROC"></figure>'
+                               conditional, title=stage, x_window=window, without_width=other)
+        comparison = ""
+        if other:
+            incomplete = any(status != "Scored" for status in scan["dataset_status"].values()) or any(
+                requested is not None and received < requested
+                for received, requested in scan.get("file_coverage", {}).values()
+            )
+            comparison = ("<p>Incomplete dataset coverage. No matched cut reported.</p>" if incomplete
+                          else _width_comparison(stage, scan["score_cuts"], primary, other))
+        return f'<figure><img src="{figure_to_data_uri(fig)}" alt="{stage} ROC"></figure>' + comparison
 
     def add_panel(label, description, did=None, *, available=True):
         key = len(options)
@@ -248,4 +311,7 @@ def render_report(scan, report_path: Path):
                  showDataset();
                })();
                </script></section>""")
-    write_report(report_path, "results", "Veto BDT results report", build_summary_rows(scan), {}, extra_section=section)
+    summary = build_summary_rows(scan)
+    if without_width is not None:
+        summary.insert(0, ("BDT summary", "With jet width. Both models appear in the plots below."))
+    write_report(report_path, "results", "Veto BDT results report", summary, {}, extra_section=section)

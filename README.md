@@ -148,7 +148,15 @@ rjbdt pages --daod
 
 Fetch and test use the same inclusive projection. The DAOD query reads the recorded `L1_jJ160` decision by name, without HLT jet matching. Only passing events produce training rows. Failures remain in the full-trigger denominator. Set `trigger: null` in a DAOD config to disable the seed. Use fresh data and checkpoints when changing the seed or input collections.
 
-DAOD uses `AntiKt4EMTopoJets`, `InDetTrackParticles`, `TruthBSMWithDecayParticles` and `AntiKt4TruthJets`. DAOD training includes jet width and saves `models/veto_bdt_daod.json`. AOD training drops the unavailable width feature. Scoring follows the saved feature names for compatibility with older models. DAOD defaults to `training_data_daod/` and a separate `daod/` checkpoint directory. Use the same custom `--config` throughout a study. An explicit `--report-path` overrides the stage filename.
+DAOD uses `AntiKt4EMTopoJets`, `InDetTrackParticles`, `TruthBSMWithDecayParticles` and `AntiKt4TruthJets`. DAOD training saves `models/veto_bdt_daod.json` with width and `models/veto_bdt_daod_without_width.json` without it. AOD training drops the unavailable width feature. Scoring follows the saved feature names for compatibility with older models. DAOD defaults to `training_data_daod/` and a separate `daod/` checkpoint directory. Use the same custom `--config` throughout a study. An explicit `--report-path` overrides the stage filename.
+
+### Compare jet width on existing DAOD inputs
+
+If the DAOD parquet and training metadata are already available, skip fetch. Run `rjbdt train --daod` to fit both models on the same event split and weights. A custom `--output` also sets the companion filename by adding `_without_width` before the extension.
+
+Run `rjbdt test --daod` with the same config, version, file limits and ServiceX cache as the original DAOD study. Pass the primary filename to `--model` if customized. Both scans share one delivery. A cache miss may still require a transform. Each model has its own scoring checkpoints and the report checks that the held-out selections agree.
+
+The report overlays both ROCs and shows the signal efficiency difference in percentage points (with minus without width). Each model uses its lowest scanned cut satisfying the current trigger’s background acceptance limit. Incomplete coverage or a nonpositive measured limit suppresses the matched comparison.
 
 Commit the updated file under `pages/site/` and merge its pull request to publish it.
 

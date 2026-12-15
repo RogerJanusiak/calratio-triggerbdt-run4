@@ -277,3 +277,7 @@ def load_study_config(path: Optional[Path], daod: bool) -> FetchConfig:
         if not daod and ".DAOD_" in did:
             raise typer.BadParameter(f"Pass --daod for {did}")
     return config
+
+
+def without_width_path(path: Path) -> Path:
+    return path.with_name(f"{path.stem}_without_width{path.suffix}")
