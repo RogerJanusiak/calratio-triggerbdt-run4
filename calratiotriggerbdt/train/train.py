@@ -4,6 +4,7 @@ from typing import Optional
 import typer
 
 from calratiotriggerbdt.core.config import DEFAULT_CONFIG_FILE, DEFAULT_OUTPUT_DIR, DEFAULT_VETO_MODEL_PATH, set_logging
+from calratiotriggerbdt.core.report_paths import report_path_for
 
 app = typer.Typer()
 
@@ -35,8 +36,11 @@ def train(
         "--plot-dir",
         help="If set, also save the diagnostic plots here as standalone PNGs",
     ),
-    report_path: Path = typer.Option(
-        Path("pages/train_report.html"),
+    daod: bool = typer.Option(
+        False, "--daod", help="Use the DAOD report filename. Input selection is unchanged.",
+    ),
+    report_path: Optional[Path] = typer.Option(
+        None,
         "--report-path",
         "-r",
         help="Where to write the training report (self-contained HTML with "
@@ -75,6 +79,7 @@ def train(
     ),
 ):
     set_logging(verbosity)
+    report_path = report_path or report_path_for("train", daod)
 
     from calratiotriggerbdt.core.debug_logs import record_report_debug_logs
     from calratiotriggerbdt.core.versioning import using_run_version
