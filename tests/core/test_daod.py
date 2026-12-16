@@ -23,9 +23,20 @@ def test_daod_shared_inclusive_projection(signal, trigger):
                   "passedPreselection", "'Width'", "jet_width"):
         assert token in query
     assert ("llp_Lxy" in query) == signal
-    assert ("tdt_chain_fired" in query) == bool(trigger)
-    assert ("L1_jJ160" in query) == bool(trigger)
-    assert "tdt_jet_passed" not in query and "l1_tav_decision" not in query
+    assert ("l1_tav_decision 148 167914670" in query) == bool(trigger)
+    assert ("xTrigDecision" in query) == bool(trigger)
+    assert "TrigDecisionTool" not in query and "xAODConfigTool" not in query
+    assert "tdt_chain_fired" not in query and "tdt_jet_passed" not in query
+
+
+def test_daod_seed_override_requires_matching_label():
+    cfg = load_study_config(None, True)
+    cfg.trigger = "L1_other"
+    with pytest.raises(ValueError, match="seed_name"):
+        build_samples(cfg)
+    cfg.seed_name = cfg.trigger
+    cfg.seed_ctp_id, cfg.seed_menu_smk = 42, 1234
+    assert "l1_tav_decision 42 1234" in build_samples(cfg)[0].Query.generate_selection_string()
 
 
 def test_daod_study_rejects_aod_inputs(tmp_path):

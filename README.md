@@ -148,7 +148,7 @@ rjbdt test --daod
 rjbdt pages --daod
 ```
 
-Fetch and test use the same inclusive projection. The DAOD query reads the recorded `L1_jJ160` decision by name, without HLT jet matching. Only passing events produce training rows. Failures remain in the full-trigger denominator. Set `trigger: null` in a DAOD config to disable the seed. Use fresh data and checkpoints when changing the seed or input collections.
+Fetch and test use the same inclusive projection. The DAOD query reads the recorded `L1_jJ160` after-veto bit from `xTrigDecision` without HLT jet matching. Like AOD, it checks SMK 167914670 and reads CTP ID 148. This avoids the AnalysisBase 25.2.80 trigger menu parser failure on `gRISTRETTO`. A missing bit or unexpected menu raises an error during processing. For another seed, verify the embedded menu and set `trigger`, `seed_name`, `seed_ctp_id` and `seed_menu_smk` together. Only passing events produce training rows. Failures remain in the full-trigger denominator. Set `trigger: null` in a DAOD config to disable the seed. Use fresh data and checkpoints when changing the seed or input collections.
 
 DAOD uses `AntiKt4EMTopoJets`, `InDetTrackParticles`, `TruthBSMWithDecayParticles` and `AntiKt4TruthJets`. DAOD training saves `models/veto_bdt_daod.json` with width and `models/veto_bdt_daod_without_width.json` without it. AOD training drops the unavailable width feature. Scoring follows the saved feature names for compatibility with older models. DAOD defaults to `training_data_daod/` and a separate `daod/` checkpoint directory. Use the same custom `--config` throughout a study. An explicit `--report-path` overrides the stage filename.
 
@@ -162,7 +162,7 @@ The signal-only report overlays the two efficiency curves and gives both efficie
 
 Keep `training_data_daod/` free of older background chunks. Use distinct output and checkpoint directories for the optional [signal plus JZ config](calratiotriggerbdt/core/samples_daod_with_jz.yaml), passed with `--config` at each stage.
 
-The default projection preserves the existing ServiceX cache keys for both signals. For a fresh campaign, setting `skip_failed_objects: true` in a DAOD YAML omits jets, tracks and truth objects on L1 failures while retaining event IDs, weights and decisions. This changes the query and can require a new delivery.
+The switch from trigger-name lookup to the recorded bit changes the DAOD ServiceX query once. Both width variants share the corrected inputs. For a fresh campaign, setting `skip_failed_objects: true` in a DAOD YAML omits jets, tracks and truth objects on L1 failures while retaining event IDs, weights and decisions. This changes the query and can require a new delivery.
 
 Commit the updated file under `pages/site/` and merge its pull request to publish it.
 

@@ -1,6 +1,9 @@
 # PU200 DAOD_JETM42 counterparts of the five Run 4 AOD samples.
 input_format: daod
 trigger: L1_jJ160
+seed_name: L1_jJ160
+seed_ctp_id: 148
+seed_menu_smk: 167914670
 file_lists_file: run4_daod.json.gz
 num_files: 1
 max_events: 5000

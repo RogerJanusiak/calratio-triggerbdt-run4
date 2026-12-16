@@ -1,7 +1,6 @@
 """Inclusive Run 4 AOD and DAOD projection shared by training and evaluation."""
 from dataclasses import dataclass
 
-from func_adl_servicex_xaodr25.trigger import tdt_chain_fired
 from func_adl import func_adl_callable
 from func_adl_servicex_xaodr25 import FADLStream, FuncADLQueryPHYS, cpp_float
 from func_adl_servicex_xaodr25.xAOD.eventinfo_v1 import EventInfo_v1
@@ -66,7 +65,7 @@ def build_query(config: FetchConfig, is_signal: bool = False):
     )
 
     if config.input_format == "daod":
-        return _daod_projection(query_preselection, config.trigger, is_signal, config.skip_failed_objects)
+        return _daod_projection(query_preselection, config, is_signal)
 
     ctp_id = config.seed_ctp_id
     smk = config.seed_menu_smk
@@ -154,33 +153,38 @@ def build_query(config: FetchConfig, is_signal: bool = False):
 
 @dataclass
 class DAODEvent(TopLevelEvent):
-    passed: bool
+    passed: int
 
 
-def _daod_projection(events, trigger, is_signal, skip_failed_objects):
+def _daod_projection(events, config: FetchConfig, is_signal: bool):
     # Keep failed events for the full-trigger denominator. Never match offline jets to HLT.
-    if trigger:
+    if config.trigger:
+        # AnalysisBase 25.2.80 cannot decode the gRISTRETTO algorithm in this
+        # Run 4 menu. Read the recorded TAV bit with the same SMK check as AOD.
+        if config.trigger != config.seed_name:
+            raise ValueError("DAOD trigger must match seed_name. Verify seed_ctp_id and seed_menu_smk.")
+        ctp_id, smk = config.seed_ctp_id, config.seed_menu_smk
         selected = events.Select(lambda e: DAODEvent(
             event_info=e.event_info, jets=e.jets, tracks=e.tracks,
             primary_vertices=e.primary_vertices, truth_jets=e.truth_jets, llps=e.llps,
-            passed=tdt_chain_fired(trigger),
+            passed=l1_tav_decision(ctp_id, smk),
         ))
-        if skip_failed_objects:
+        if config.skip_failed_objects:
             # Drop objects only. Failed events still contribute their IDs and weights.
             selected = selected.Select(lambda e: DAODEvent(
                 event_info=e.event_info,
-                jets=e.jets.Where(lambda j: e.passed),
-                tracks=e.tracks.Where(lambda t: e.passed),
+                jets=e.jets.Where(lambda j: e.passed == 1),
+                tracks=e.tracks.Where(lambda t: e.passed == 1),
                 primary_vertices=e.primary_vertices,
-                truth_jets=e.truth_jets.Where(lambda j: e.passed),
-                llps=e.llps.Where(lambda p: e.passed),
+                truth_jets=e.truth_jets.Where(lambda j: e.passed == 1),
+                llps=e.llps.Where(lambda p: e.passed == 1),
                 passed=e.passed,
             ))
     else:
         selected = events.Select(lambda e: DAODEvent(
             event_info=e.event_info, jets=e.jets, tracks=e.tracks,
             primary_vertices=e.primary_vertices, truth_jets=e.truth_jets, llps=e.llps,
-            passed=True,
+            passed=1,
         ))
     if is_signal:
         return selected.Select(
