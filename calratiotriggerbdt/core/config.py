@@ -15,7 +15,7 @@ DEFAULT_MODEL_PATH = (
 )
 DEFAULT_OUTPUT_DIR = Path("training_data")
 DEFAULT_CONFIG_FILE = Path(__file__).resolve().parent / "samples.yaml"
-DEFAULT_VETO_MODEL_PATH = Path("models/veto_bdt_xgb.json")
+DEFAULT_VETO_MODEL_PATH = Path("models/veto_bdt_aod.json")
 
 
 @dataclass(frozen=True)
@@ -62,6 +62,7 @@ class FetchConfig:
     background: list[str] = field(default_factory=list)
 
     input_format: str = "aod"
+    skip_failed_objects: bool = False
     trigger: Optional[str] = "L1_jJ160"
     seed_ctp_id: int = 148
     seed_menu_smk: int = 167914670
@@ -115,7 +116,25 @@ class FetchConfig:
 
 def set_logging(verbosity: int) -> None:
     levels = (logging.WARNING, logging.INFO, logging.DEBUG)
-    logging.basicConfig(level=levels[min(verbosity, 2)], format="%(message)s", force=True)
+    level = levels[min(verbosity, 2)]
+    console = logging.StreamHandler()
+    # Propagated records bypass the root logger's level.
+    console.setLevel(level)
+    logging.basicConfig(level=level, handlers=[console], format="%(message)s", force=True)
+
+
+def validate_study_directory(config: FetchConfig, directory: Path) -> None:
+    """Keep stale background chunks out of signal-only fetch reports and fits."""
+    if config.input_format != "daod" or config.background:
+        return
+    stems = {sanitize_for_filename(did) for did in config.signal}
+    for pattern in ("*.parquet", "*_n_events.json"):
+        for path in directory.glob(pattern):
+            stem = re.sub(r"(_[0-9]+)?\.parquet$|_n_events\.json$", "", path.name)
+            if stem not in stems:
+                raise typer.BadParameter(
+                    f"{path} is outside this signal-only study. Choose a clean DAOD directory."
+                )
 
 
 def validate_output_dir(output_dir: Path) -> None:

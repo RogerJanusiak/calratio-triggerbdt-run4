@@ -106,6 +106,7 @@ def fetch(
             build_fetch_plan,
             load_study_config,
             validate_output_dir,
+            validate_study_directory,
         )
         from .query import load_track_model
 
@@ -120,6 +121,7 @@ def fetch(
 
         config.output_dir.mkdir(parents=True, exist_ok=True)
         validate_output_dir(config.output_dir)
+        validate_study_directory(config, config.output_dir)
 
         datasets = config.datasets()
         if only:

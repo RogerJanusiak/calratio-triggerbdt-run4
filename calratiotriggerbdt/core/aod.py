@@ -66,7 +66,7 @@ def build_query(config: FetchConfig, is_signal: bool = False):
     )
 
     if config.input_format == "daod":
-        return _daod_projection(query_preselection, config.trigger, is_signal)
+        return _daod_projection(query_preselection, config.trigger, is_signal, config.skip_failed_objects)
 
     ctp_id = config.seed_ctp_id
     smk = config.seed_menu_smk
@@ -157,7 +157,7 @@ class DAODEvent(TopLevelEvent):
     passed: bool
 
 
-def _daod_projection(events, trigger, is_signal):
+def _daod_projection(events, trigger, is_signal, skip_failed_objects):
     # Keep failed events for the full-trigger denominator. Never match offline jets to HLT.
     if trigger:
         selected = events.Select(lambda e: DAODEvent(
@@ -165,6 +165,17 @@ def _daod_projection(events, trigger, is_signal):
             primary_vertices=e.primary_vertices, truth_jets=e.truth_jets, llps=e.llps,
             passed=tdt_chain_fired(trigger),
         ))
+        if skip_failed_objects:
+            # Drop objects only. Failed events still contribute their IDs and weights.
+            selected = selected.Select(lambda e: DAODEvent(
+                event_info=e.event_info,
+                jets=e.jets.Where(lambda j: e.passed),
+                tracks=e.tracks.Where(lambda t: e.passed),
+                primary_vertices=e.primary_vertices,
+                truth_jets=e.truth_jets.Where(lambda j: e.passed),
+                llps=e.llps.Where(lambda p: e.passed),
+                passed=e.passed,
+            ))
     else:
         selected = events.Select(lambda e: DAODEvent(
             event_info=e.event_info, jets=e.jets, tracks=e.tracks,

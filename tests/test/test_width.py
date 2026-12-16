@@ -72,3 +72,29 @@ def test_paired_report_shows_both_stages_and_suppresses_incomplete_matches(tmp_p
     report.render_report(scan, path, without_width=companion)
     assert "Incomplete dataset coverage" in path.read_text()
     assert "Jet width effect" not in path.read_text()
+
+
+def test_signal_only_comparison_reports_both_efficiencies(tmp_path):
+    from copy import deepcopy
+
+    signal = WeightedCounter(2)
+    signal.add([1., 1.], [[True, True], [True, False]])
+    current = WeightedCounter()
+    current.add([1., 1.], [[True, False]])
+    scan = dict(veto_signal=signal, veto_background=WeightedCounter(2),
+                current_trigger_signal=current, current_trigger_background=WeightedCounter(),
+                signal_datasets=["sig"], dataset_status={"sig": "Scored"},
+                per_dataset={"sig": (True, current, signal)}, score_cuts=np.array([0.2, 0.75]),
+                preselection_trigger="L1_jJ160", all_events=True, heldout_digest="same",
+                event_counts={"sig": 2}, inclusive_counts={"sig": 2}, file_coverage={"sig": (13, 13)},
+                fiducial=dict(lxy_min=0, lxy_max=1, pt_min=0, abs_eta_max=1, matched_jet_delta_r=0.4))
+    scan["full_trigger"] = scan.copy()
+    other = deepcopy(scan)
+    other["veto_signal"].fired_weight[1] = 2
+    path = tmp_path / "signal.html"
+    report.render_report(scan, path, without_width=other)
+    document = path.read_text()
+    assert document.count("With jet width</td><td>50.0000%") == 4
+    assert document.count("Without jet width</td><td>100.0000%") == 4
+    assert "background acceptance" not in document.lower()
+    assert "13 / 13" in document

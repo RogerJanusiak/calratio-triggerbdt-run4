@@ -28,6 +28,7 @@ def build_score_distribution_figure(
     train_scores: np.ndarray,
     y_val: np.ndarray,
     val_scores: np.ndarray,
+    *, negative: str = "background",
 ) -> Figure:
     import matplotlib.pyplot as plt
 
@@ -35,9 +36,9 @@ def build_score_distribution_figure(
     bins = np.linspace(0.0, 1.0, 51)
     series = [
         ("train signal", train_scores[y_train == 1], SIGNAL_COLOR, True),
-        ("train background", train_scores[y_train == 0], BACKGROUND_COLOR, True),
+        (f"train {negative}", train_scores[y_train == 0], BACKGROUND_COLOR, True),
         ("val signal", val_scores[y_val == 1], SIGNAL_COLOR, False),
-        ("val background", val_scores[y_val == 0], BACKGROUND_COLOR, False),
+        (f"val {negative}", val_scores[y_val == 0], BACKGROUND_COLOR, False),
     ]
     for label, values, color, filled in series:
         if len(values) == 0:
@@ -89,7 +90,7 @@ def weighted_roc_curve(
 
 
 def build_roc_figure(
-    background_acceptance: np.ndarray, signal_efficiency: np.ndarray, auc: float
+    background_acceptance: np.ndarray, signal_efficiency: np.ndarray, auc: float, *, negative: str = "background"
 ) -> Figure:
     import matplotlib.pyplot as plt
 
@@ -99,7 +100,7 @@ def build_roc_figure(
         linewidth=2, label=f"val (AUC={auc:.4f})",
     )
     ax.plot([0, 1], [0, 1], color="#888888", linestyle="--", linewidth=1, label="random")
-    ax.set_xlabel("background acceptance")
+    ax.set_xlabel(f"{negative} acceptance")
     ax.set_ylabel("signal efficiency")
     ax.legend(fontsize=9)
     fig.tight_layout()

@@ -11,7 +11,7 @@ The `rjbdt` CLI fetches training data, trains the per-jet veto BDT, scores held-
 | Current trigger and BDT decisions | [calratiotriggerbdt/test/base_emulation.py](calratiotriggerbdt/test/base_emulation.py), [calratiotriggerbdt/test/veto_emulation.py](calratiotriggerbdt/test/veto_emulation.py) |
 | Event counts and JZ normalization | `_score_file` and `_combine_datasets` in [calratiotriggerbdt/test/scan.py](calratiotriggerbdt/test/scan.py), [calratiotriggerbdt/core/weighting.py](calratiotriggerbdt/core/weighting.py) |
 
-The Python package lives in `calratiotriggerbdt/`. The [jet veto model](models/veto_bdt_xgb.json) is the default training output and scoring input. For track scores, the editable checkout reads `../calratio-trackbdt-run4/models/track_pileup_xgb.json` from the sibling repository.
+The Python package lives in `calratiotriggerbdt/`. The [jet veto model](models/veto_bdt_aod.json) is the default training output and scoring input. For track scores, the editable checkout reads `../calratio-trackbdt-run4/models/track_pileup_xgb.json` from the sibling repository.
 
 ## Setup
 
@@ -80,7 +80,7 @@ Defaults to the fetch default output directory; pass a path to target a differen
 Trains an XGBoost model to replace the fixed-dR track veto with a jet-level BDT, from `rjbdt fetch`'s parquet output. See [calratiotriggerbdt/train/README.md](calratiotriggerbdt/train/README.md) for full details (features, weighting, train/val split).
 
 ```bash
-rjbdt train -o models/veto_bdt_xgb.json
+rjbdt train -o models/veto_bdt_aod.json
 ```
 
 Defaults to the fetch default output directory; pass a path to target a different one. Every run also writes `pages/run4_aod_train_report.html` by default - a self-contained report with the training log and the standard diagnostic plots (eval-metric curve, overtraining check, ROC, feature importance); pass `--no-report` to skip it, or `--report-path` for a different location.
@@ -137,7 +137,9 @@ The site root redirects to `aod.html` and preserves the selected tab. Use the AO
 
 ## Run 4 DAOD study
 
-`--daod` selects [the PU200 JETM42 derivations](calratiotriggerbdt/core/samples_daod.yaml) matching both AOD signal points and JZ2–JZ4 at `s4680_r17880_p7427`. The bundled Rucio replica list contains 13 and 11 signal files and 159, 77 and 85 background files. Fetch reads one file per dataset by default and reserves up to 5,000 events. Test uses the full lists and excludes reserved IDs.
+By default `--daod` selects only the two [PU200 JETM42 signals](calratiotriggerbdt/core/samples_daod.yaml) at `s4680_r17880_p7427`. Fetch requests one file per point and reserves up to 5,000 events each. Test reads the 13 and 11 signal files and excludes the reserved event IDs. AOD continues to use both signals and JZ2–JZ4.
+
+Training labels jets matched to fiducial LLPs as positive and nonfiducial matches as negative. The validation AUC describes this distinction. The test report measures signal efficiency versus score cut, including the current trigger, for each mass point and their equal-weight average. The 0.75 cut is illustrative. This study cannot measure QCD rejection or select a rate-matched cut.
 
 ```bash
 rjbdt fetch --daod
@@ -156,7 +158,11 @@ If the DAOD parquet and training metadata are already available, skip fetch. Run
 
 Run `rjbdt test --daod` with the same config, version, file limits and ServiceX cache as the original DAOD study. Pass the primary filename to `--model` if customized. Both scans share one delivery. A cache miss may still require a transform. Each model has its own scoring checkpoints and the report checks that the held-out selections agree.
 
-The report overlays both ROCs and shows the signal efficiency difference in percentage points (with minus without width). Each model uses its lowest scanned cut satisfying the current trigger’s background acceptance limit. Incomplete coverage or a nonpositive measured limit suppresses the matched comparison.
+The signal-only report overlays the two efficiency curves and gives both efficiencies at the same illustrative score cut. When JZ samples are included, the report overlays both ROCs and shows the signal efficiency difference in percentage points (with minus without width). Each model uses its lowest scanned cut satisfying the current trigger’s background acceptance limit. Incomplete coverage or a nonpositive measured limit suppresses the matched comparison.
+
+Keep `training_data_daod/` free of older background chunks. Use distinct output and checkpoint directories for the optional [signal plus JZ config](calratiotriggerbdt/core/samples_daod_with_jz.yaml), passed with `--config` at each stage.
+
+The default projection preserves the existing ServiceX cache keys for both signals. For a fresh campaign, setting `skip_failed_objects: true` in a DAOD YAML omits jets, tracks and truth objects on L1 failures while retaining event IDs, weights and decisions. This changes the query and can require a new delivery.
 
 Commit the updated file under `pages/site/` and merge its pull request to publish it.
 

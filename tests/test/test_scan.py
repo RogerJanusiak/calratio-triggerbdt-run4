@@ -432,9 +432,15 @@ def test_signal_only_report_shows_thresholds_instead_of_empty_roc(tmp_path):
                 preselection_trigger="L1_jJ160", inclusive_background_yield=0, all_events=True,
                 fiducial=dict(lxy_min=0, lxy_max=1, pt_min=0, abs_eta_max=1, matched_jet_delta_r=0.4))
     scan["full_trigger"] = scan.copy()
+    scan["file_coverage"] = {"sig": (11, 13)}
     path = tmp_path / "signal.html"
     render_report(scan, path)
-    assert "Signal efficiency by BDT threshold" in path.read_text()
+    document = path.read_text()
+    assert "Signal efficiency by BDT threshold" in document
+    assert "11 / 13" in document and "Incomplete dataset coverage" in document
+    assert "50.0000%" in document and "Illustrative minimum BDT score" in document
+    assert "background acceptance" not in document.lower()
+    assert "Event-level ROC" not in document
     assert 'alt="Full trigger signal efficiency"' in path.read_text()
 
 

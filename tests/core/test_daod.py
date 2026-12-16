@@ -47,10 +47,43 @@ def test_default_daod_replica_lists_match_aod_points():
 
     aod = load_study_config(None, False)
     daod = load_study_config(None, True)
-    assert daod.background_xsec == aod.background_xsec
-    assert [parse_dataset(*d) for d in daod.datasets()] == [parse_dataset(*d) for d in aod.datasets()]
-    assert [len(set(daod.file_lists[d])) for d, _ in daod.datasets()] == [13, 11, 159, 77, 85]
-    for did, _ in daod.datasets():
+    assert not daod.background and not daod.background_xsec
+    assert daod.signal and len(daod.signal) == len(aod.signal) == 2
+    assert [len(sample.Dataset.files) for sample in build_samples(daod)] == [1, 1]
+    daod.num_files = None
+    assert [len(sample.Dataset.files) for sample in build_samples(daod)] == [13, 11]
+    assert all("JZ" not in sample.Name for sample in build_samples(daod))
+    full = load_study_config(DEFAULT_CONFIG_FILE.with_name("samples_daod_with_jz.yaml"), True)
+    assert full.signal == daod.signal
+    assert full.background_xsec == aod.background_xsec
+    assert [parse_dataset(*d) for d in full.datasets()] == [parse_dataset(*d) for d in aod.datasets()]
+    assert [len(set(daod.file_lists[d])) for d, _ in full.datasets()] == [13, 11, 159, 77, 85]
+    for did, _ in full.datasets():
         assert "s4680_r17880_p7427" in did
         tid = did.split("_tid")[1].split("_")[0]
         assert all(f"/DAOD_JETM42.{tid}." in url for url in daod.file_lists[did])
+
+
+def test_optional_object_filter_preserves_inclusive_fields():
+    cfg = load_study_config(None, True)
+    original = build_samples(cfg)[0].Query.generate_selection_string()
+    cfg.skip_failed_objects = True
+    query = build_samples(cfg)[0].Query.generate_selection_string()
+    assert query != original
+    for field in ("jets", "tracks", "truth_jets", "llps"):
+        assert f"(attr e '{field}') 'Where')" in query
+    for field in ("eventNumber", "runNumber", "mcEventWeight", "passedPreselection"):
+        assert field in query
+
+
+def test_signal_only_directory_refuses_old_background_chunks(tmp_path):
+    from calratiotriggerbdt.core.config import sanitize_for_filename, validate_study_directory
+
+    cfg = load_study_config(None, True)
+    stem = sanitize_for_filename(cfg.signal[0])
+    (tmp_path / f"{stem}_000.parquet").touch()
+    (tmp_path / f"{stem}_n_events.json").touch()
+    validate_study_directory(cfg, tmp_path)
+    (tmp_path / "JZ2_000.parquet").touch()
+    with pytest.raises(typer.BadParameter, match="signal-only"):
+        validate_study_directory(cfg, tmp_path)

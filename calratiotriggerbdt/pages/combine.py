@@ -265,7 +265,7 @@ def combine_reports(
             description = {
                 "fetch": "Both DAOD models share these samples. The jet_width distributions describe the extra input.",
                 "train": "Compare models trained with and without jet width on the same training and validation events.",
-                "results": "Compare both models with the current trigger on the same held-out DAOD events.",
+                "results": "Compare both models and the current trigger on the same held-out events across BDT cuts and mass points.",
             }[page.key]
         document = _inject_blurb(document, description)
         sections.append((page, _extract_section(document)))
