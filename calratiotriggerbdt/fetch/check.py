@@ -271,6 +271,8 @@ def render_background_pt_figure(
 def _histograms(groups):
     series = {field: [] for field in HISTOGRAM_FIELDS}
     for label, rows, weights, color in groups:
+        if not len(rows):
+            continue
         arrays, event_mask = derive_histogram_arrays(rows)
         for field, values in arrays.items():
             field_weights = weights[event_mask] if field == "mu" else weights

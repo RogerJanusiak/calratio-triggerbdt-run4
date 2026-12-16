@@ -26,20 +26,20 @@ rjbdt train <INPUT_DIR> [OPTIONS]
 Example:
 
 ```bash
-rjbdt train -o models/veto_bdt_xgb.json
+rjbdt train -o models/veto_bdt_aod.json
 ```
 
-Every run writes `pages/run4_aod_train_report.html` (self-contained: run summary, the four diagnostic plots, and the full training log - including XGBoost's `verbose_eval` progress table, which normally only prints to stdout) by default. Pass `--report-path` for a different location, or `--no-report` to skip it entirely:
+AOD training writes `pages/run4_aod_train_report.html` (self-contained: run summary, the four diagnostic plots, and the full training log - including XGBoost's `verbose_eval` progress table, which normally only prints to stdout) by default. Pass `--report-path` for a different location, or `--no-report` to skip it entirely:
 
 ```bash
-rjbdt train /path/to/fetch/output -o models/veto_bdt_xgb.json --report-path reports/run1.html
-rjbdt train /path/to/fetch/output -o models/veto_bdt_xgb.json --no-report
+rjbdt train /path/to/fetch/output -o models/veto_bdt_aod.json --report-path reports/run1.html
+rjbdt train /path/to/fetch/output -o models/veto_bdt_aod.json --no-report
 ```
 
 The same four plots can also be saved as standalone PNGs (independent of the report) via `--plot-dir`:
 
 ```bash
-rjbdt train /path/to/fetch/output -o models/veto_bdt_xgb.json --plot-dir plots/
+rjbdt train /path/to/fetch/output -o models/veto_bdt_aod.json --plot-dir plots/
 ```
 
 ### Arguments and Options
@@ -47,7 +47,8 @@ rjbdt train /path/to/fetch/output -o models/veto_bdt_xgb.json --plot-dir plots/
 | Option | Short | Default | Description |
 |---|---|---|---|
 | `INPUT_DIR` (argument) | | fetch default output dir | Directory of `fetch`'s `rjbdt fetch` output - every `*.parquet` file in it is used. |
-| `--output` | `-o` | `models/veto_bdt_xgb.json` | Path to save the trained model (XGBoost JSON format). |
+| `--daod` | | off | Use `training_data_daod/`, `models/veto_bdt_daod.json` and `pages/run4_daod_train_report.html`. The default signal-only study uses nonfiducial LLP matches as negative examples. |
+| `--output` | `-o` | `models/veto_bdt_aod.json` | Path to save the trained model (XGBoost JSON format). |
 | `--report-path` | `-r` | `pages/run4_aod_train_report.html` | Where to write the training report. |
 | `--report`/`--no-report` | | `--report` (on) | Write the training report. On by default; pass `--no-report` to skip it. |
 | `--plot-dir` | | none | If set, also save the four diagnostic plots here as standalone PNGs. |

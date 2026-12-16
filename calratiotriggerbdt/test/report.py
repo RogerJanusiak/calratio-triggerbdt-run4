@@ -129,11 +129,14 @@ def build_summary_rows(scan: dict) -> list[tuple[str, str]]:
             f"{current_trigger_signal_efficiency[0]:.4%} +/- {current_trigger_signal_efficiency_error[0]:.4%}",
         ),
     ]
-    if scan["current_trigger_background"].total_weight <= 0:
+    signal_only = not any(not item[0] for item in scan.get("per_dataset", {}).values())
+    if signal_only:
+        rows.pop(0)
+    elif scan["current_trigger_background"].total_weight <= 0:
         rows[0] = ("Background acceptance", "No selected background events available")
     elif scan["current_trigger_background"].fired_count[0] == 0:
         rows[0] = (rows[0][0], "No observed passes")
-    if scan.get("preselection_trigger") and scan["inclusive_background_yield"] > 0:
+    if not signal_only and scan.get("preselection_trigger") and scan["inclusive_background_yield"] > 0:
         full_acceptance = scan["current_trigger_background"].fired_weight[0] / scan["inclusive_background_yield"]
         rows.extend([
             ("Background preselection", scan["preselection_trigger"]),
@@ -141,7 +144,7 @@ def build_summary_rows(scan: dict) -> list[tuple[str, str]]:
         ])
     full_signal, full_signal_error = scan["full_trigger"]["current_trigger_signal"].efficiency()
     rows.append(("Full-trigger signal efficiency", f"{full_signal[0]:.4%} +/- {full_signal_error[0]:.4%}"))
-    if "score_cuts" in scan:
+    if not signal_only and "score_cuts" in scan:
         rows.extend(operating_point_rows(scan))
     if "inclusive_counts" in scan:
         rows.append(("Held-out event counts", f"{sum(scan['inclusive_counts'].values()):,} inclusive, "
@@ -166,7 +169,71 @@ def build_summary_rows(scan: dict) -> list[tuple[str, str]]:
     return rows
 
 
+def build_coverage_section(scan: dict) -> tuple[str, str]:
+    """Describe the actual inputs before presenting aggregate results."""
+    statuses = scan["dataset_status"]
+    coverage = scan.get("file_coverage", {})
+    included = scan["per_dataset"]
+    missing = partial = unknown = 0
+    rows = []
+    for did, status in statuses.items():
+        contributes = did in included
+        missing += not contributes
+        delivered, requested = coverage.get(did, (None, None))
+        is_partial = delivered is not None and requested is not None and delivered < requested
+        partial += bool(is_partial)
+        unknown += requested is None
+        counts = f"{delivered if delivered is not None else 'not recorded'} / {requested if requested is not None else 'unknown'}"
+        detail = status
+        if is_partial:
+            detail += "; partially delivered" if delivered else "; no usable files delivered"
+        elif requested is None:
+            detail += "; file coverage unverified"
+        else:
+            detail += "; full delivery"
+        kind = "signal" if did in scan["signal_datasets"] else "background"
+        cells = (did, kind, counts, "Included" if contributes else "Excluded", detail)
+        rows.append('<tr>' + ''.join(f'<td>{html.escape(cell)}</td>' for cell in cells) + '</tr>')
+
+    incomplete = missing or partial
+    label = ("Contributing datasets (incomplete coverage)" if incomplete else
+             "Contributing datasets (coverage unverified)" if unknown else "All datasets")
+    warning = ""
+    if incomplete:
+        warning = ('<div class="warnings" role="status"><strong>Incomplete dataset coverage.</strong> '
+                   f'{missing} configured dataset(s) excluded. {partial} dataset(s) delivered fewer files than requested. '
+                   'Only the contributing datasets enter the aggregate. '
+                   'Missing files can change the measured efficiency.</div>')
+    if unknown:
+        warning += ('<div class="warnings" role="status"><strong>File coverage unverified.</strong> '
+                    f'Requested file counts are unknown for {unknown} dataset(s). '
+                    'Complete delivery cannot be confirmed.</div>')
+    section = (f'<div class="dataset-coverage"><h3>Dataset coverage</h3>{warning}'
+               f'<p>{len(included)} of {len(statuses)} configured datasets included in the aggregate. '
+               'File counts describe ServiceX delivery before the held-out event selection.</p>'
+               '<div style="overflow-x:auto"><table style="max-width:none">'
+               '<thead><tr><th scope="col">Dataset</th><th scope="col">Kind</th>'
+               '<th scope="col">Files delivered / requested</th><th scope="col">Aggregate</th>'
+               '<th scope="col">Status / reason</th></tr></thead>'
+               f'<tbody>{"".join(rows)}</tbody></table></div></div>')
+    return section, label
+
+
+def _signal_table(cuts, current, models):
+    index = int(np.argmin(abs(np.asarray(cuts) - 0.75)))
+    rows = []
+    selections = [("Current trigger", current, 0)]
+    selections.extend((label, counter, index) for label, counter in models)
+    for label, counter, i in selections:
+        efficiency, error = counter.efficiency()
+        rows.append(f"<tr><td>{label}</td><td>{efficiency[i]:.4%} ± {error[i]:.4%}</td></tr>")
+    return (f"<p>Illustrative minimum BDT score {cuts[index]:.6g}. No rate matching.</p>"
+            "<table><thead><tr><th>Selection</th><th>Signal efficiency</th></tr></thead>"
+            f"<tbody>{''.join(rows)}</tbody></table>")
+
+
 def render_report(scan, report_path: Path):
+    coverage_section, aggregate_label = build_coverage_section(scan)
     options = []
     panels = []
     signal_only = not any(not item[0] for item in scan["per_dataset"].values())
@@ -181,7 +248,9 @@ def render_report(scan, report_path: Path):
                 signal, current_signal = veto, current
             else:
                 background, current_background = veto, current
-        if signal_only and signal.total_weight > 0:
+        if signal_only and signal.total_weight <= 0:
+            return f"<p>{stage} efficiency unavailable. No positive signal denominator.</p>"
+        if signal_only:
             fig = Figure(figsize=(8, 5))
             ax = fig.subplots()
             efficiency, error = signal.efficiency()
@@ -194,7 +263,8 @@ def render_report(scan, report_path: Path):
             ax.set_ylim(bottom=0)
             ax.yaxis.set_major_formatter(PercentFormatter(xmax=1))
             ax.legend()
-            return f'<figure><img src="{figure_to_data_uri(fig)}" alt="{stage} signal efficiency"></figure>'
+            table = _signal_table(cuts, current_signal, [("Veto BDT", signal)])
+            return f'<figure><img src="{figure_to_data_uri(fig)}" alt="{stage} signal efficiency"></figure>{table}'
         if signal.total_weight <= 0 or background.total_weight <= 0:
             return f"<p>{stage} ROC requires positive signal and background totals.</p>"
         conditional = stage == "After preselection"
@@ -218,7 +288,7 @@ def render_report(scan, report_path: Path):
         hidden = "" if key == 0 else " hidden"
         panels.append(f'<div data-roc-panel="{key}"{hidden}><p>{html.escape(description)}</p>{images}</div>')
 
-    add_panel("All datasets", "Signal only. Background acceptance is unavailable."
+    add_panel(aggregate_label, "Signal samples only. Each contributing mass point has equal weight."
               if signal_only else "All contributing signal and background datasets.")
     for did, status in scan["dataset_status"].items():
         is_signal = did in scan["signal_datasets"]
@@ -232,7 +302,7 @@ def render_report(scan, report_path: Path):
                            else f"All contributing signals against {did}.")
             add_panel(label, did if signal_only else description, did)
 
-    section = (f'<section class="card"><h2>{heading}</h2>'
+    section = (f'<section class="card"><h2>{heading}</h2>{coverage_section}'
                f'<label for="roc-dataset">Dataset </label><select id="roc-dataset">{"".join(options)}</select>'
                f'{"".join(panels)}'
                """<script>

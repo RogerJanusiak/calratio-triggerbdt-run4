@@ -260,7 +260,10 @@ def combine_reports(
                 if not end:
                     raise ValueError("Incomplete dataset catalog in fetch report")
                 document = before + after
-        document = _inject_blurb(document, page.description)
+        description = page.description
+        if daod and page.key == "results" and "Signal efficiency by BDT threshold" in document:
+            description = "Compare held-out signal efficiency with the current trigger across BDT cuts and mass points."
+        document = _inject_blurb(document, description)
         sections.append((page, _extract_section(document)))
 
     if catalog:

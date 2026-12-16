@@ -1,4 +1,4 @@
-# PU200 DAOD_JETM42 counterparts of the five Run 4 AOD samples.
+# PU200 DAOD_JETM42 counterparts of the two Run 4 signal points.
 input_format: daod
 trigger: L1_jJ160
 file_lists_file: run4_daod.json.gz
@@ -8,13 +8,4 @@ samples:
   signal:
     - mc23_valid:mc23_valid.537850.MGPy8EG_A14NNPDF23_NNPDF31ME_mH1000_mS475_ct6039.deriv.DAOD_JETM42.e8577_e8586_s4680_r17880_p7427_tid52705572_00
     - mc23_valid:mc23_valid.537838.MGPy8EG_A14NNPDF23_NNPDF31ME_mH125_mS35_ct1310.deriv.DAOD_JETM42.e8549_e8528_s4680_r17880_p7427_tid52705578_00
-  background:
-    - mc23_valid:mc23_valid.801167.Py8EG_A14NNPDF23LO_jj_JZ2.deriv.DAOD_JETM42.e8514_e8586_s4680_r17880_p7427_tid52704823_00
-    - mc23_valid:mc23_valid.801168.Py8EG_A14NNPDF23LO_jj_JZ3.deriv.DAOD_JETM42.e8514_e8586_s4680_r17880_p7427_tid53153706_00
-    - mc23_valid:mc23_valid.801169.Py8EG_A14NNPDF23LO_jj_JZ4.deriv.DAOD_JETM42.e8514_e8586_s4680_r17880_p7427_tid52704827_00
-
-# ATLAS PMGxsecDB_mc23.txt, DSIDs 801167–801169, generator tag e8514.
-background_xsec:
-  801167: {tag: JZ2, cross_section_pb: 2582600000.0, filter_efficiency: 0.01006532, k_factor: 1.0}
-  801168: {tag: JZ3, cross_section_pb: 28528000.0, filter_efficiency: 0.01190834, k_factor: 1.0}
-  801169: {tag: JZ4, cross_section_pb: 280140.0, filter_efficiency: 0.01374964, k_factor: 1.0}
+  background: []

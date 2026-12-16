@@ -85,12 +85,13 @@ def train(
     from calratiotriggerbdt.core.versioning import using_run_version
 
     with using_run_version(version), record_report_debug_logs(report_path if report else None):
-        from calratiotriggerbdt.core.config import load_study_config
+        from calratiotriggerbdt.core.config import load_study_config, validate_study_directory
 
         from .training import train as run_train
 
         config = load_study_config(config_file, daod)
 
+        validate_study_directory(config, input_dir or config.output_dir)
         run_train(
             input_dir or config.output_dir,
             output or (DEFAULT_DAOD_MODEL_PATH if daod else DEFAULT_VETO_MODEL_PATH),

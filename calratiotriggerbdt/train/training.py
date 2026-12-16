@@ -121,6 +121,7 @@ def train(
             weighted_roc_curve,
         )
 
+        negative = "background" if report_context["background_rows"] else "nonfiducial LLP matches"
         background_acceptance, signal_efficiency, auc = weighted_roc_curve(
             report_context["y_val"], report_context["val_scores"], report_context["w_val"]
         )
@@ -128,9 +129,9 @@ def train(
             f"{METRIC} curve": build_auc_curve_figure(report_context["evals_result"], METRIC),
             "score distribution (overtraining check)": build_score_distribution_figure(
                 report_context["y_train"], report_context["train_scores"],
-                report_context["y_val"], report_context["val_scores"],
+                report_context["y_val"], report_context["val_scores"], negative=negative,
             ),
-            "ROC (val split)": build_roc_figure(background_acceptance, signal_efficiency, auc),
+            "ROC (val split)": build_roc_figure(background_acceptance, signal_efficiency, auc, negative=negative),
             "feature importance": build_feature_importance_figure(model),
         }
 
@@ -153,7 +154,7 @@ def train(
                 ("scale_pos_weight", f"{report_context['scale_pos_weight']:.6g}"),
                 ("Best iteration", str(model.best_iteration)),
                 (f"Best val {METRIC}", f"{model.best_score:.6g}"),
-                ("Val ROC AUC (background acceptance vs signal efficiency)", f"{auc:.6g}"),
+                (f"Val ROC AUC (negative class: {negative})", f"{auc:.6g}"),
                 ("Model output", str(output_model)),
             ]
             render_training_report(log_buffer.getvalue(), summary_rows, figures, report_path)
@@ -234,6 +235,10 @@ def _run_training(
         "validation cross-section weights apply only to background datasets)",
         len(train_df), len(val_df), weight_background,
     )
+
+    if not background_rows and any(part[LABEL].nunique() < 2 for part in (train_df, val_df)):
+        raise ValueError("Signal-only training needs both fiducial and nonfiducial LLP matches "
+                         "in training and validation. Increase the reserved sample or relax the cuts.")
 
     slice_counts = []
     for dsid in sorted(df["dsid"].unique()):

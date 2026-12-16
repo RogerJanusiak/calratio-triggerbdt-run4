@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from typing import Tuple, TypeVar
 
 from func_adl import ObjectStream, func_adl_callable
+from rich.logging import RichHandler
 from servicex import Sample, ServiceXSpec, deliver
 from servicex import dataset as sx_dataset
 
@@ -76,6 +77,12 @@ class _DeliveryFailures(logging.Filter):
 def _summarize_delivery_failures():
     failures = _DeliveryFailures()
     loggers = [logging.getLogger(name) for name in ("servicex.query_core", "asyncio")]
+    # ServiceX can install its own console after report capture enables DEBUG.
+    # Let records propagate to the CLI console and report without a second echo.
+    query_logger = loggers[0]
+    consoles = [h for h in query_logger.handlers if isinstance(h, RichHandler)]
+    for handler in consoles:
+        query_logger.removeHandler(handler)
     for logger in loggers:
         logger.addFilter(failures)
     try:
@@ -83,6 +90,8 @@ def _summarize_delivery_failures():
     finally:
         for logger in loggers:
             logger.removeFilter(failures)
+        for handler in consoles:
+            query_logger.addHandler(handler)
         parts = []
         if failures.failed:
             files = sum(failures.failed.values())
