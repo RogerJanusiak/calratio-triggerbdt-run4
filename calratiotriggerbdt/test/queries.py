@@ -12,7 +12,7 @@ from calratiotriggerbdt.core.processing import seed_mask
 
 
 def dataset_name(index: int, tag: str, input_format: str = "aod") -> str:
-    return servicex_name(f"{index:04d}_{tag}", input_format)
+    return servicex_name(f"{index:04d}_{tag}", input_format, step="test")
 
 
 def build_samples(config: FetchConfig) -> list[Sample]:
@@ -67,7 +67,11 @@ def background_preselection_efficiencies(config: FetchConfig, scoring_files: dic
             "weight": e.EventInfo("EventInfo").mcEventWeight(0),
             "passed": l1_tav_decision(ctp_id, smk),
         })
-        sample = Sample(Name=servicex_name(f"preselection_{index}"), Dataset=servicex_dataset(dataset, config), Query=query)
+        sample = Sample(
+            Name=servicex_name(str(index), config.input_format, step="preselection"),
+            Dataset=servicex_dataset(dataset, config),
+            Query=query,
+        )
         missing.append((dataset, sample))
 
     if missing:

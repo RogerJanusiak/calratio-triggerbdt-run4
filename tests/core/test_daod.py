@@ -16,7 +16,8 @@ def test_daod_shared_inclusive_projection(signal, trigger):
     (cfg.signal if signal else cfg.background).append(did)
     fetch = build_sample("0001_mH1000_mS475_ct6039", did, signal, cfg)
     [score] = build_samples(cfg)
-    assert fetch.Name == score.Name and "_DAOD_" in score.Name
+    assert "_DAOD_" in fetch.Name and "_fetch_" in fetch.Name
+    assert "_DAOD_" in score.Name and "_test_" in score.Name
     query = fetch.Query.generate_selection_string()
     assert query == score.Query.generate_selection_string()
     for token in ("AntiKt4EMTopoJets", "InDetTrackParticles", "AntiKt4TruthJets",
@@ -75,14 +76,15 @@ def test_default_daod_replica_lists_match_aod_points():
         assert all(f"/DAOD_JETM42.{tid}." in url for url in daod.file_lists[did])
 
 
-def test_optional_object_filter_preserves_inclusive_fields():
+def test_default_object_filter_preserves_inclusive_fields_and_can_be_disabled():
     cfg = load_study_config(None, True)
-    original = build_samples(cfg)[0].Query.generate_selection_string()
-    cfg.skip_failed_objects = True
     query = build_samples(cfg)[0].Query.generate_selection_string()
+    cfg.skip_failed_objects = False
+    original = build_samples(cfg)[0].Query.generate_selection_string()
     assert query != original
     for field in ("jets", "tracks", "truth_jets", "llps"):
         assert f"(attr e '{field}') 'Where')" in query
+        assert f"(attr e '{field}') 'Where')" not in original
     for field in ("eventNumber", "runNumber", "mcEventWeight", "passedPreselection"):
         assert field in query
 

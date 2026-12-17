@@ -27,9 +27,10 @@ def run_plan(plan, n_total: int, config, model) -> tuple[int, int, int]:
     results = deliver_all(samples, config, fail_if_incomplete=True)
     for item in track(plan, description="Processing datasets"):
         try:
-            if not results[servicex_name(item.name, config.input_format)]:
+            name = servicex_name(item.name, config.input_format, step="fetch")
+            files = list(results[name])
+            if not files:
                 raise ValueError("ServiceX returned no files")
-            files = list(results[servicex_name(item.name, config.input_format)])
             if item.dataset in config.file_lists:
                 requested = config.file_lists[item.dataset][:config.num_files_for(item.dataset)]
                 received = len(set(files))

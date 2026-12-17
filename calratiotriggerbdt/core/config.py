@@ -62,7 +62,7 @@ class FetchConfig:
     background: list[str] = field(default_factory=list)
 
     input_format: str = "aod"
-    skip_failed_objects: bool = False
+    skip_failed_objects: bool = True
     trigger: Optional[str] = "L1_jJ160"
     seed_ctp_id: int = 148
     seed_menu_smk: int = 167914670
@@ -195,6 +195,7 @@ class DatasetInfo:
 
 
 JZ_BASE_DSID = 801165
+JZ2_DSID = JZ_BASE_DSID + 2
 
 
 def parse_dataset(dataset: str, is_signal: bool) -> DatasetInfo:
