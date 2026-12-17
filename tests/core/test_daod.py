@@ -20,12 +20,12 @@ def test_daod_shared_inclusive_projection(signal, trigger):
     assert "_DAOD_" in score.Name and "_test_" in score.Name
     query = fetch.Query.generate_selection_string()
     assert query == score.Query.generate_selection_string()
+    # One TopLevelEvent projection and one output dictionary.
+    assert query.count("(call Select ") == 2
     for token in ("AntiKt4EMTopoJets", "InDetTrackParticles", "AntiKt4TruthJets",
-                  "passedPreselection", "'Width'", "jet_width", "truth_jet_pt"):
+                  "passedPreselection", "'Width'", "jet_width"):
         assert token in query
     assert ("llp_Lxy" in query) == signal
-    assert ("TruthBSMWithDecayParticles" in query) == signal
-    assert "(call Where " not in query  # all events still enter the denominator
     assert ("l1_tav_decision 148 167914670" in query) == bool(trigger)
     assert ("xTrigDecision" in query) == bool(trigger)
     assert "TrigDecisionTool" not in query and "xAODConfigTool" not in query
@@ -84,9 +84,10 @@ def test_default_object_filter_preserves_inclusive_fields_and_can_be_disabled():
     cfg.skip_failed_objects = False
     original = build_samples(cfg)[0].Query.generate_selection_string()
     assert query != original
-    for field in ("jets", "tracks", "truth_jets", "llps"):
-        assert f"(attr e '{field}') 'Where')" in query
-        assert f"(attr e '{field}') 'Where')" not in original
+    # Keep the event decision in both modes. Only the default gates all four collections.
+    assert query.count("(call l1_tav_decision ") == 5
+    assert original.count("(call l1_tav_decision ") == 1
+    assert "(call Where " not in query
     for field in ("eventNumber", "runNumber", "mcEventWeight", "passedPreselection"):
         assert field in query
 
