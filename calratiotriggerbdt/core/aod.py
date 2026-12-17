@@ -1,8 +1,8 @@
-"""Inclusive Run 4 AOD and DAOD projection shared by training and evaluation."""
+"""Run 4 event schema and output columns shared by fetch and scoring."""
 from dataclasses import dataclass
 
 from func_adl import func_adl_callable
-from func_adl_servicex_xaodr25 import FADLStream, FuncADLQueryPHYS, cpp_float
+from func_adl_servicex_xaodr25 import FADLStream, cpp_float
 from func_adl_servicex_xaodr25.xAOD.eventinfo_v1 import EventInfo_v1
 from func_adl_servicex_xaodr25.xAOD.jet_v1 import Jet_v1
 from func_adl_servicex_xaodr25.xAOD.trackparticle_v1 import TrackParticle_v1
@@ -10,7 +10,6 @@ from func_adl_servicex_xaodr25.xAOD.truthparticle_v1 import TruthParticle_v1
 from func_adl_servicex_xaodr25.xAOD.vertex_v1 import Vertex_v1
 
 from calratiotriggerbdt.core.config import MISSING_JET_WIDTH, FetchConfig
-from calratiotriggerbdt.core.query import l1_tav_decision
 
 
 def _jet_timing_processor(stream, call):
@@ -43,6 +42,7 @@ class TopLevelEvent:
     truth_jets: FADLStream[Jet_v1]
     llps: FADLStream[TruthParticle_v1]
     passed: int
+    has_inputs: bool
 
 
 def _jet_width(jets, dtype, missing):
@@ -53,57 +53,16 @@ def _missing_width(jets, dtype, missing):
     return [missing for jet in jets]
 
 
-def build_query(config: FetchConfig, is_signal: bool = False):
-    containers = config.containers
+def validate_seed(config: FetchConfig):
     daod = config.input_format == "daod"
     if daod and not config.trigger:
         raise ValueError("Run 4 DAOD requires a trigger")
     if daod and config.trigger != config.seed_name:
         raise ValueError("DAOD trigger must match seed_name. Verify seed_ctp_id and seed_menu_smk.")
 
-    # AnalysisBase cannot decode gRISTRETTO. Use the recorded TAV bit.
-    ctp_id, smk = config.seed_ctp_id, config.seed_menu_smk
-    width = _jet_width if daod else _missing_width
-    query = FuncADLQueryPHYS()
 
-    if daod and config.skip_failed_objects:
-        # Preserve event IDs and weights even when no objects pass.
-        query_preselection = query.Select(
-            lambda e: TopLevelEvent(
-                event_info=e.EventInfo("EventInfo"),
-                passed=l1_tav_decision(ctp_id, smk),
-                jets=e.Jets(containers.jets, calibrate=False).Where(
-                    lambda obj: l1_tav_decision(ctp_id, smk) == 1
-                ),
-                tracks=e.TrackParticles(containers.tracks, calibrate=False).Where(
-                    lambda obj: l1_tav_decision(ctp_id, smk) == 1
-                ),
-                primary_vertices=e.Vertices(containers.primary_vertices),
-                truth_jets=e.Jets(containers.truth_jet_source, calibrate=False).Where(
-                    lambda j: l1_tav_decision(ctp_id, smk) == 1 and j.pt() >= containers.truth_jet_pt_floor
-                ),
-                llps=e.TruthParticles(containers.llps).Where(
-                    lambda t: l1_tav_decision(ctp_id, smk) == 1 and t.absPdgId() == 35
-                ),
-            )
-        )
-    else:
-        query_preselection = query.Select(
-            lambda e: TopLevelEvent(
-                event_info=e.EventInfo("EventInfo"),
-                passed=l1_tav_decision(ctp_id, smk),
-                jets=e.Jets(containers.jets, calibrate=False),
-                tracks=e.TrackParticles(containers.tracks, calibrate=False),
-                primary_vertices=e.Vertices(containers.primary_vertices),
-                truth_jets=e.Jets(containers.truth_jet_source, calibrate=False).Where(
-                    lambda j: j.pt() >= containers.truth_jet_pt_floor
-                ),
-                llps=e.TruthParticles(containers.llps).Where(
-                    lambda t: t.absPdgId() == 35
-                ),
-            )
-        )
-
+def select_columns(query_preselection, config: FetchConfig, is_signal: bool):
+    width = _jet_width if config.input_format == "daod" else _missing_width
     if is_signal:
         return query_preselection.Select(
             lambda e: {
@@ -111,6 +70,7 @@ def build_query(config: FetchConfig, is_signal: bool = False):
                 "eventNumber": e.event_info.eventNumber(),
                 "mcEventWeight": e.event_info.mcEventWeight(0),
                 "passedPreselection": e.passed,
+                "hasJetAndTrackInputs": e.has_inputs,
                 "mu": e.event_info.averageInteractionsPerCrossing(),
 
                 "jet_pt": [j.pt() / 1000.0 for j in e.jets],
@@ -154,6 +114,7 @@ def build_query(config: FetchConfig, is_signal: bool = False):
             "eventNumber": e.event_info.eventNumber(),
             "mcEventWeight": e.event_info.mcEventWeight(0),
             "passedPreselection": e.passed,
+            "hasJetAndTrackInputs": e.has_inputs,
             "mu": e.event_info.averageInteractionsPerCrossing(),
 
             "jet_pt": [j.pt() / 1000.0 for j in e.jets],

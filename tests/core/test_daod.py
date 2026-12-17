@@ -9,7 +9,7 @@ from calratiotriggerbdt.test.queries import build_samples
 
 
 @pytest.mark.parametrize("signal", [True, False])
-def test_daod_shared_inclusive_projection(signal):
+def test_daod_fetch_and_scoring_projections(signal):
     cfg = FetchConfig(input_format="daod")
     did = "mc23_valid:mc23_valid.537850.mH1000_mS475_ct6039.deriv.DAOD_LLP1.test"
     (cfg.signal if signal else cfg.background).append(did)
@@ -17,18 +17,21 @@ def test_daod_shared_inclusive_projection(signal):
     [score] = build_samples(cfg)
     assert "_DAOD_" in fetch.Name and "_fetch_" in fetch.Name
     assert "_DAOD_" in score.Name and "_test_" in score.Name
-    query = fetch.Query.generate_selection_string()
-    assert query == score.Query.generate_selection_string()
-    # One TopLevelEvent projection and one output dictionary.
-    assert query.count("(call Select ") == 2
-    for token in ("AntiKt4EMTopoJets", "InDetTrackParticles", "AntiKt4TruthJets",
-                  "passedPreselection", "'Width'", "jet_width"):
-        assert token in query
-    assert ("llp_Lxy" in query) == signal
-    assert "l1_tav_decision 148 167914670" in query
-    assert "xTrigDecision" in query
-    assert "TrigDecisionTool" not in query and "xAODConfigTool" not in query
-    assert "tdt_chain_fired" not in query and "tdt_jet_passed" not in query
+    training = fetch.Query.generate_selection_string()
+    scoring = score.Query.generate_selection_string()
+    assert "DeltaR" not in training and "30.0" not in training
+    assert "DeltaR" in scoring and "0.41" in scoring and "30.0" in scoring
+    for query in (training, scoring):
+        # One TopLevelEvent projection and one output dictionary.
+        assert query.count("(call Select ") == 2
+        for token in ("AntiKt4EMTopoJets", "InDetTrackParticles", "AntiKt4TruthJets",
+                      "passedPreselection", "'Width'", "jet_width"):
+            assert token in query
+        assert ("llp_Lxy" in query) == signal
+        assert "l1_tav_decision 148 167914670" in query
+        assert "xTrigDecision" in query
+        assert "TrigDecisionTool" not in query and "xAODConfigTool" not in query
+        assert "tdt_chain_fired" not in query and "tdt_jet_passed" not in query
 
 
 def test_daod_requires_trigger():

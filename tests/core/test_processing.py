@@ -246,3 +246,17 @@ def test_iter_chunks_stops_yielding_once_cap_reached(monkeypatch):
 
     assert len(chunks) == 1
     assert fake_uproot.opened == ["file1", "file2"]
+
+
+def test_seeded_events_checks_input_presence_before_scoring_cuts():
+    from calratiotriggerbdt.core.processing import seeded_events
+
+    rows = _events([1, 1, 0])
+    rows["hasJetAndTrackInputs"] = [True, True, False]
+    rows["jet_pt"] = [[], [35.0], []]
+    rows["jet_emf"] = [[], [0.1], []]
+    rows["track_pt"] = rows.track_pt[:, :0]
+    assert seeded_events(rows).jet_pt.tolist() == [[], [35.0]]
+    rows["hasJetAndTrackInputs"] = [False, True, False]
+    with pytest.raises(ValueError, match="Missing jets or tracks"):
+        seeded_events(rows)
