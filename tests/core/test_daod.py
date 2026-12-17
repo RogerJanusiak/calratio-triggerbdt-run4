@@ -21,9 +21,11 @@ def test_daod_shared_inclusive_projection(signal, trigger):
     query = fetch.Query.generate_selection_string()
     assert query == score.Query.generate_selection_string()
     for token in ("AntiKt4EMTopoJets", "InDetTrackParticles", "AntiKt4TruthJets",
-                  "passedPreselection", "'Width'", "jet_width"):
+                  "passedPreselection", "'Width'", "jet_width", "truth_jet_pt"):
         assert token in query
     assert ("llp_Lxy" in query) == signal
+    assert ("TruthBSMWithDecayParticles" in query) == signal
+    assert "(call Where " not in query  # all events still enter the denominator
     assert ("l1_tav_decision 148 167914670" in query) == bool(trigger)
     assert ("xTrigDecision" in query) == bool(trigger)
     assert "TrigDecisionTool" not in query and "xAODConfigTool" not in query

@@ -14,6 +14,8 @@ def test_run4_aod_selection(signal):
                      "l1_tav_decision 148 167914670", "xTrigDecision", "passedPreselection"):
         assert expected in selection
     assert ("llp_Lxy" in selection) == signal
+    assert ("TruthParticles" in selection) == signal
+    assert "truth_jet_pt" not in selection
     assert "TrigDecisionTool" not in selection
     assert "timingAcc.isAvailable(*input_jet)" in selection
     assert "quiet_NaN()" in selection
@@ -38,14 +40,6 @@ def test_missing_width_becomes_nan():
     assert np.isnan(ak.to_numpy(ak.flatten(build_jets(chunk).width))[0])
 
 
-def test_aod_has_no_truth_jet_container_so_the_stream_is_always_empty():
-    c = FetchConfig().containers
-
-    assert c.truth_jets is None
-    assert c.truth_jet_source == c.jets  # nothing new is requested from the file
-    assert c.truth_jet_pt_floor > 1e20  # no jet can pass, so truth_jet_pt is []
-
-
 def test_training_and_scoring_use_disjoint_inclusive_windows(tmp_path, monkeypatch):
     import awkward as ak
     import numpy as np
@@ -64,7 +58,7 @@ def test_training_and_scoring_use_disjoint_inclusive_windows(tmp_path, monkeypat
     path = tmp_path / "input.root"
     data = ak.concatenate([make_full_chunk(True)] * 4)
     data["jet_width"] = ak.full_like(data.jet_pt, -999.)
-    data["truth_jet_pt"] = data.jet_pt[:, :0]
+    data = ak.without_field(data, "truth_jet_pt")
     data["eventNumber"] = [1, 2, 3, 4]
     data["passedPreselection"] = [0, 1, 1, 0]
     with uproot.recreate(path) as f:
