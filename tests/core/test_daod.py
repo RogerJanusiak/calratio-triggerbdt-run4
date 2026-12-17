@@ -9,9 +9,8 @@ from calratiotriggerbdt.test.queries import build_samples
 
 
 @pytest.mark.parametrize("signal", [True, False])
-@pytest.mark.parametrize("trigger", ["L1_jJ160", None])
-def test_daod_shared_inclusive_projection(signal, trigger):
-    cfg = FetchConfig(input_format="daod", trigger=trigger)
+def test_daod_shared_inclusive_projection(signal):
+    cfg = FetchConfig(input_format="daod")
     did = "mc23_valid:mc23_valid.537850.mH1000_mS475_ct6039.deriv.DAOD_LLP1.test"
     (cfg.signal if signal else cfg.background).append(did)
     fetch = build_sample("0001_mH1000_mS475_ct6039", did, signal, cfg)
@@ -26,10 +25,16 @@ def test_daod_shared_inclusive_projection(signal, trigger):
                   "passedPreselection", "'Width'", "jet_width"):
         assert token in query
     assert ("llp_Lxy" in query) == signal
-    assert ("l1_tav_decision 148 167914670" in query) == bool(trigger)
-    assert ("xTrigDecision" in query) == bool(trigger)
+    assert "l1_tav_decision 148 167914670" in query
+    assert "xTrigDecision" in query
     assert "TrigDecisionTool" not in query and "xAODConfigTool" not in query
     assert "tdt_chain_fired" not in query and "tdt_jet_passed" not in query
+
+
+def test_daod_requires_trigger():
+    cfg = FetchConfig(input_format="daod", trigger=None)
+    with pytest.raises(ValueError, match="DAOD requires a trigger"):
+        build_sample("signal", "mc23_valid:mc23_valid.537850.deriv.DAOD_LLP1.test", True, cfg)
 
 
 def test_daod_seed_override_requires_matching_label():

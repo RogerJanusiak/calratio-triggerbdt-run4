@@ -56,7 +56,9 @@ def _missing_width(jets, dtype, missing):
 def build_query(config: FetchConfig, is_signal: bool = False):
     containers = config.containers
     daod = config.input_format == "daod"
-    if daod and config.trigger and config.trigger != config.seed_name:
+    if daod and not config.trigger:
+        raise ValueError("Run 4 DAOD requires a trigger")
+    if daod and config.trigger != config.seed_name:
         raise ValueError("DAOD trigger must match seed_name. Verify seed_ctp_id and seed_menu_smk.")
 
     # AnalysisBase cannot decode gRISTRETTO. Use the recorded TAV bit.
@@ -64,23 +66,7 @@ def build_query(config: FetchConfig, is_signal: bool = False):
     width = _jet_width if daod else _missing_width
     query = FuncADLQueryPHYS()
 
-    if daod and not config.trigger:
-        query_preselection = query.Select(
-            lambda e: TopLevelEvent(
-                event_info=e.EventInfo("EventInfo"),
-                passed=1,
-                jets=e.Jets(containers.jets, calibrate=False),
-                tracks=e.TrackParticles(containers.tracks, calibrate=False),
-                primary_vertices=e.Vertices(containers.primary_vertices),
-                truth_jets=e.Jets(containers.truth_jet_source, calibrate=False).Where(
-                    lambda j: j.pt() >= containers.truth_jet_pt_floor
-                ),
-                llps=e.TruthParticles(containers.llps).Where(
-                    lambda t: t.absPdgId() == 35
-                ),
-            )
-        )
-    elif daod and config.skip_failed_objects:
+    if daod and config.skip_failed_objects:
         # Preserve event IDs and weights even when no objects pass.
         query_preselection = query.Select(
             lambda e: TopLevelEvent(
