@@ -3,7 +3,7 @@ from typing import Optional
 
 import typer
 
-from calratiotriggerbdt.core.config import DEFAULT_CONFIG_FILE, DEFAULT_OUTPUT_DIR, DEFAULT_VETO_MODEL_PATH, set_logging
+from calratiotriggerbdt.core.config import DEFAULT_DAOD_MODEL_PATH, DEFAULT_VETO_MODEL_PATH, set_logging
 from calratiotriggerbdt.core.report_paths import report_path_for
 
 app = typer.Typer()
@@ -11,25 +11,25 @@ app = typer.Typer()
 
 @app.command()
 def train(
-    input_dir: Path = typer.Argument(
-        DEFAULT_OUTPUT_DIR, exists=True, file_okay=False, dir_okay=True,
+    input_dir: Optional[Path] = typer.Argument(
+        None, exists=True, file_okay=False, dir_okay=True,
         help="Directory of fetch's output (all *.parquet files are used, "
         "defaults to the fetch default output dir)",
     ),
-    output: Path = typer.Option(
-        DEFAULT_VETO_MODEL_PATH,
+    output: Optional[Path] = typer.Option(
+        None,
         "--output",
         "-o",
         help="Path to save the trained model (XGBoost JSON format)",
     ),
-    config_file: Path = typer.Option(
-        DEFAULT_CONFIG_FILE,
+    config_file: Optional[Path] = typer.Option(
+        None,
         "--config",
         "-c",
         exists=True,
         help="YAML config to read background_xsec/luminosity_fb from, for "
         "cross-section-weighting background training rows across JZ slices "
-        "(defaults to calratiotriggerbdt/core/samples.yaml)",
+        "(defaults to samples_daod.yaml with --daod, samples.yaml otherwise)",
     ),
     plot_dir: Optional[Path] = typer.Option(
         None,
@@ -37,7 +37,7 @@ def train(
         help="If set, also save the diagnostic plots here as standalone PNGs",
     ),
     daod: bool = typer.Option(
-        False, "--daod", help="Use the DAOD report filename. Input selection is unchanged.",
+        False, "--daod", help="Train DAOD models with and without jet width on the same events.",
     ),
     report_path: Optional[Path] = typer.Option(
         None,
@@ -85,15 +85,16 @@ def train(
     from calratiotriggerbdt.core.versioning import using_run_version
 
     with using_run_version(version), record_report_debug_logs(report_path if report else None):
-        from calratiotriggerbdt.core.config import load_config
+        from calratiotriggerbdt.core.config import load_study_config, validate_study_directory
 
         from .training import train as run_train
 
-        config = load_config(config_file)
+        config = load_study_config(config_file, daod)
 
+        validate_study_directory(config, input_dir or config.output_dir)
         run_train(
-            input_dir,
-            output,
+            input_dir or config.output_dir,
+            output or (DEFAULT_DAOD_MODEL_PATH if daod else DEFAULT_VETO_MODEL_PATH),
             plot_dir,
             report_path=report_path if report else None,
             apply_gev_cut=gev_cut,
@@ -101,6 +102,7 @@ def train(
             background_xsec=config.background_xsec,
             luminosity_fb=config.luminosity_fb,
             weight_background=weight_background,
+            daod=daod,
         )
 
 if __name__ == "__main__":

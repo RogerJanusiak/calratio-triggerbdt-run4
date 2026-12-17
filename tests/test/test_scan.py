@@ -265,7 +265,7 @@ def test_on_resume_progress_ticks_once_per_dataset_in_order():
     delivered = {f"000{i}_mH1_mS1_ct1": [f"f{i}"] for i in range(1, 4)}
     calls = []
 
-    with patch("calratiotriggerbdt.test.scan.queries.dataset_name", side_effect=lambda i, t: f"000{i}_{t}"), \
+    with patch("calratiotriggerbdt.test.scan.queries.dataset_name", side_effect=lambda i, t, fmt: f"000{i}_{t}"), \
          patch("calratiotriggerbdt.test.scan.heldout_files", return_value=[("f", None)]), \
          patch("calratiotriggerbdt.test.scan._run_on_process_pool", return_value=iter([])):
         run_scan(
@@ -409,7 +409,7 @@ def test_veto_score_uses_vector_pt_and_eta_properties():
     from tests.fetch.test_processing import load_tiny_track_model, make_full_chunk
 
     jets = make_full_chunk(is_signal=False)
-    model = Mock()
+    model = Mock(feature_names=None)
     model.predict.return_value = np.array([0.8, 0.2])
     with patch("calratiotriggerbdt.test.veto_emulation.load_models", return_value=(load_tiny_track_model(), model)):
         scored = score(jets)
@@ -432,9 +432,15 @@ def test_signal_only_report_shows_thresholds_instead_of_empty_roc(tmp_path):
                 preselection_trigger="L1_jJ160", inclusive_background_yield=0, all_events=True,
                 fiducial=dict(lxy_min=0, lxy_max=1, pt_min=0, abs_eta_max=1, matched_jet_delta_r=0.4))
     scan["full_trigger"] = scan.copy()
+    scan["file_coverage"] = {"sig": (11, 13)}
     path = tmp_path / "signal.html"
     render_report(scan, path)
-    assert "Signal efficiency by BDT threshold" in path.read_text()
+    document = path.read_text()
+    assert "Signal efficiency by BDT threshold" in document
+    assert "11 / 13" in document and "Incomplete dataset coverage" in document
+    assert "50.0000%" in document and "Illustrative minimum BDT score" in document
+    assert "background acceptance" not in document.lower()
+    assert "Event-level ROC" not in document
     assert 'alt="Full trigger signal efficiency"' in path.read_text()
 
 

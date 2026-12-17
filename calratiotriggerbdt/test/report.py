@@ -10,7 +10,10 @@ from calratiotriggerbdt.test.utils import colors
 from calratiotriggerbdt.core.config import parse_dataset
 
 
-def build_roc_figure(signal, background, current_signal, current_background, preselection, *, title="After preselection", x_window=0.001) -> Figure:
+def build_roc_figure(
+    signal, background, current_signal, current_background, preselection, *,
+    title="After preselection", x_window=0.001, without_width=None,
+) -> Figure:
     import matplotlib.pyplot as plt
 
     signal_efficiency, signal_efficiency_error = signal.efficiency()
@@ -30,8 +33,15 @@ def build_roc_figure(signal, background, current_signal, current_background, pre
         linewidth=2,
         markersize=5,
         capsize=3,
-        label="Veto BDT scan",
+        label="Veto BDT scan" if without_width is None else "With jet width",
     )
+
+    if without_width is not None:
+        other_signal, other_background = without_width
+        y, dy = other_signal.efficiency()
+        x, dx = other_background.efficiency()
+        ax.errorbar(x, y, xerr=dx, yerr=dy, fmt="s--", color=colors["calratio"],
+                    markersize=4, capsize=2, label="Without jet width")
 
     ax.errorbar(
         [current_trigger_background_acceptance[0]],
@@ -129,11 +139,14 @@ def build_summary_rows(scan: dict) -> list[tuple[str, str]]:
             f"{current_trigger_signal_efficiency[0]:.4%} +/- {current_trigger_signal_efficiency_error[0]:.4%}",
         ),
     ]
-    if scan["current_trigger_background"].total_weight <= 0:
+    signal_only = not any(not item[0] for item in scan.get("per_dataset", {}).values())
+    if signal_only:
+        rows.pop(0)
+    elif scan["current_trigger_background"].total_weight <= 0:
         rows[0] = ("Background acceptance", "No selected background events available")
     elif scan["current_trigger_background"].fired_count[0] == 0:
         rows[0] = (rows[0][0], "No observed passes")
-    if scan.get("preselection_trigger") and scan["inclusive_background_yield"] > 0:
+    if not signal_only and scan.get("preselection_trigger") and scan["inclusive_background_yield"] > 0:
         full_acceptance = scan["current_trigger_background"].fired_weight[0] / scan["inclusive_background_yield"]
         rows.extend([
             ("Background preselection", scan["preselection_trigger"]),
@@ -141,7 +154,7 @@ def build_summary_rows(scan: dict) -> list[tuple[str, str]]:
         ])
     full_signal, full_signal_error = scan["full_trigger"]["current_trigger_signal"].efficiency()
     rows.append(("Full-trigger signal efficiency", f"{full_signal[0]:.4%} +/- {full_signal_error[0]:.4%}"))
-    if "score_cuts" in scan:
+    if not signal_only and "score_cuts" in scan:
         rows.extend(operating_point_rows(scan))
     if "inclusive_counts" in scan:
         rows.append(("Held-out event counts", f"{sum(scan['inclusive_counts'].values()):,} inclusive, "
@@ -166,35 +179,149 @@ def build_summary_rows(scan: dict) -> list[tuple[str, str]]:
     return rows
 
 
-def render_report(scan, report_path: Path):
+def _roc_counters(view, did):
+    signal, background = view["veto_signal"], view["veto_background"]
+    current_signal, current_background = view["current_trigger_signal"], view["current_trigger_background"]
+    if did is not None:
+        is_signal, current, veto = view["per_dataset"][did]
+        if is_signal:
+            signal, current_signal = veto, current
+        else:
+            background, current_background = veto, current
+    return signal, background, current_signal, current_background
+
+
+def _width_comparison(stage, cuts, primary, companion):
+    current_signal, current_background = primary[2:]
+    limit = current_background.efficiency()[0][0]
+    baseline = current_signal.efficiency()[0][0]
+    if not np.isfinite(limit) or limit <= 0:
+        return f"<p>{stage} comparison unavailable. No positive background limit measured.</p>"
+    rows = []
+    efficiencies = []
+    for label, (signal, background) in [("With jet width", primary[:2]), ("Without jet width", companion)]:
+        acceptance = background.efficiency()[0]
+        efficiency, error = signal.efficiency()
+        eligible = np.flatnonzero(acceptance <= limit)
+        if not eligible.size:
+            return f"<p>{stage} comparison unavailable. No scanned cut meets the background limit for the model {label.lower()}.</p>"
+        i = eligible[np.argmin(np.asarray(cuts)[eligible])]
+        efficiencies.append(efficiency[i])
+        rows.append(f"<tr><td>{label}</td><td>{cuts[i]:.6g}</td><td>{acceptance[i]:.5%}</td>"
+                    f"<td>{efficiency[i]:.4%} ± {error[i]:.4%}</td>"
+                    f"<td>{100 * (efficiency[i] - baseline):+.4f} pp</td></tr>")
+    delta = 100 * (efficiencies[0] - efficiencies[1])
+    return (f"<h3>{stage} · Jet width effect {delta:+.4f} percentage points</h3>"
+            f"<p>With minus without jet width. Each row uses the lowest scanned score cut with background acceptance "
+            f"at or below the current trigger’s background acceptance ({limit:.5%}). "
+            f"Current signal efficiency is {baseline:.4%}.</p>"
+            '<div style="overflow-x:auto"><table style="max-width:none"><thead><tr>'
+            '<th>Model</th><th>Score cut</th><th>Background acceptance</th>'
+            '<th>Signal efficiency</th><th>Gain vs current</th></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table></div>')
+
+
+def build_coverage_section(scan: dict) -> tuple[str, str]:
+    """Describe the actual inputs before presenting aggregate results."""
+    statuses = scan["dataset_status"]
+    coverage = scan.get("file_coverage", {})
+    included = scan["per_dataset"]
+    missing = partial = unknown = 0
+    rows = []
+    for did, status in statuses.items():
+        contributes = did in included
+        missing += not contributes
+        delivered, requested = coverage.get(did, (None, None))
+        is_partial = delivered is not None and requested is not None and delivered < requested
+        partial += bool(is_partial)
+        unknown += requested is None
+        counts = f"{delivered if delivered is not None else 'not recorded'} / {requested if requested is not None else 'unknown'}"
+        detail = status
+        if is_partial:
+            detail += "; partially delivered" if delivered else "; no usable files delivered"
+        elif requested is None:
+            detail += "; file coverage unverified"
+        else:
+            detail += "; full delivery"
+        kind = "signal" if did in scan["signal_datasets"] else "background"
+        cells = (did, kind, counts, "Included" if contributes else "Excluded", detail)
+        rows.append('<tr>' + ''.join(f'<td>{html.escape(cell)}</td>' for cell in cells) + '</tr>')
+
+    incomplete = missing or partial
+    label = ("Contributing datasets (incomplete coverage)" if incomplete else
+             "Contributing datasets (coverage unverified)" if unknown else "All datasets")
+    warning = ""
+    if incomplete:
+        warning = ('<div class="warnings" role="status"><strong>Incomplete dataset coverage.</strong> '
+                   f'{missing} configured dataset(s) excluded. {partial} dataset(s) delivered fewer files than requested. '
+                   'Only the contributing datasets enter the aggregate. '
+                   'Missing files can change the measured efficiency.</div>')
+    if unknown:
+        warning += ('<div class="warnings" role="status"><strong>File coverage unverified.</strong> '
+                    f'Requested file counts are unknown for {unknown} dataset(s). '
+                    'Complete delivery cannot be confirmed.</div>')
+    section = (f'<div class="dataset-coverage"><h3>Dataset coverage</h3>{warning}'
+               f'<p>{len(included)} of {len(statuses)} configured datasets included in the aggregate. '
+               'File counts describe ServiceX delivery before the held-out event selection.</p>'
+               '<div style="overflow-x:auto"><table style="max-width:none">'
+               '<thead><tr><th scope="col">Dataset</th><th scope="col">Kind</th>'
+               '<th scope="col">Files delivered / requested</th><th scope="col">Aggregate</th>'
+               '<th scope="col">Status / reason</th></tr></thead>'
+               f'<tbody>{"".join(rows)}</tbody></table></div></div>')
+    return section, label
+
+
+def _signal_table(cuts, current, models):
+    index = int(np.argmin(abs(np.asarray(cuts) - 0.75)))
+    rows = []
+    selections = [("Current trigger", current, 0)]
+    selections.extend((label, counter, index) for label, counter in models)
+    for label, counter, i in selections:
+        efficiency, error = counter.efficiency()
+        rows.append(f"<tr><td>{label}</td><td>{efficiency[i]:.4%} ± {error[i]:.4%}</td></tr>")
+    return (f"<p>Illustrative minimum BDT score {cuts[index]:.6g}. No rate matching.</p>"
+            "<table><thead><tr><th>Selection</th><th>Signal efficiency</th></tr></thead>"
+            f"<tbody>{''.join(rows)}</tbody></table>")
+
+
+def render_report(scan, report_path: Path, *, without_width=None):
+    if without_width is not None:
+        if any(scan[key] != without_width[key] for key in ("heldout_digest", "event_counts", "inclusive_counts")):
+            raise ValueError("Jet width scans must use identical held-out events")
+    coverage_section, aggregate_label = build_coverage_section(scan)
     options = []
     panels = []
     signal_only = not any(not item[0] for item in scan["per_dataset"].values())
     heading = "Signal efficiency by BDT threshold" if signal_only else "Event-level ROC"
 
     def plot(view, did, stage):
-        signal, background = view["veto_signal"], view["veto_background"]
-        current_signal, current_background = view["current_trigger_signal"], view["current_trigger_background"]
-        if did is not None:
-            is_signal, current, veto = view["per_dataset"][did]
-            if is_signal:
-                signal, current_signal = veto, current
-            else:
-                background, current_background = veto, current
-        if signal_only and signal.total_weight > 0:
+        primary = _roc_counters(view, did)
+        signal, background, current_signal, current_background = primary
+        other = None
+        if without_width is not None:
+            alternate = without_width if stage == "After preselection" else without_width["full_trigger"]
+            other = _roc_counters(alternate, did)[:2]
+        if signal_only and signal.total_weight <= 0:
+            return f"<p>{stage} efficiency unavailable. No positive signal denominator.</p>"
+        if signal_only:
             fig = Figure(figsize=(8, 5))
             ax = fig.subplots()
-            efficiency, error = signal.efficiency()
             cuts = scan["score_cuts"]
-            ax.plot(cuts, efficiency, label="Veto BDT")
-            ax.fill_between(cuts, efficiency - error, efficiency + error, alpha=0.2)
-            ax.axhline(current_signal.efficiency()[0][0], linestyle="--", color="tab:orange",
+            models = [("Veto BDT", signal)] if other is None else [
+                ("With jet width", signal), ("Without jet width", other[0])
+            ]
+            for (label, counter), style, color in zip(models, ("-", "--"), (colors["l1"], colors["calratio"])):
+                efficiency, error = counter.efficiency()
+                ax.plot(cuts, efficiency, style, color=color, label=label)
+                ax.fill_between(cuts, efficiency - error, efficiency + error, color=color, alpha=0.16)
+            ax.axhline(current_signal.efficiency()[0][0], linestyle=":", color="black",
                        label="CalRatio track veto")
             ax.set(xlabel="Minimum BDT score", ylabel="Signal efficiency", title=stage)
             ax.set_ylim(bottom=0)
             ax.yaxis.set_major_formatter(PercentFormatter(xmax=1))
             ax.legend()
-            return f'<figure><img src="{figure_to_data_uri(fig)}" alt="{stage} signal efficiency"></figure>'
+            table = _signal_table(cuts, current_signal, models)
+            return f'<figure><img src="{figure_to_data_uri(fig)}" alt="{stage} signal efficiency"></figure>{table}'
         if signal.total_weight <= 0 or background.total_weight <= 0:
             return f"<p>{stage} ROC requires positive signal and background totals.</p>"
         conditional = stage == "After preselection"
@@ -206,8 +333,16 @@ def render_report(scan, report_path: Path):
             if selected.total_weight > 0:
                 window *= selected.total_weight / background.total_weight
         fig = build_roc_figure(signal, background, current_signal, current_background,
-                               conditional, title=stage, x_window=window)
-        return f'<figure><img src="{figure_to_data_uri(fig)}" alt="{stage} ROC"></figure>'
+                               conditional, title=stage, x_window=window, without_width=other)
+        comparison = ""
+        if other:
+            incomplete = any(status != "Scored" for status in scan["dataset_status"].values()) or any(
+                requested is not None and received < requested
+                for received, requested in scan.get("file_coverage", {}).values()
+            )
+            comparison = ("<p>Incomplete dataset coverage. No matched cut reported.</p>" if incomplete
+                          else _width_comparison(stage, scan["score_cuts"], primary, other))
+        return f'<figure><img src="{figure_to_data_uri(fig)}" alt="{stage} ROC"></figure>' + comparison
 
     def add_panel(label, description, did=None, *, available=True):
         key = len(options)
@@ -218,7 +353,7 @@ def render_report(scan, report_path: Path):
         hidden = "" if key == 0 else " hidden"
         panels.append(f'<div data-roc-panel="{key}"{hidden}><p>{html.escape(description)}</p>{images}</div>')
 
-    add_panel("All datasets", "Signal only. Background acceptance is unavailable."
+    add_panel(aggregate_label, "Signal samples only. Each contributing mass point has equal weight."
               if signal_only else "All contributing signal and background datasets.")
     for did, status in scan["dataset_status"].items():
         is_signal = did in scan["signal_datasets"]
@@ -232,7 +367,7 @@ def render_report(scan, report_path: Path):
                            else f"All contributing signals against {did}.")
             add_panel(label, did if signal_only else description, did)
 
-    section = (f'<section class="card"><h2>{heading}</h2>'
+    section = (f'<section class="card"><h2>{heading}</h2>{coverage_section}'
                f'<label for="roc-dataset">Dataset </label><select id="roc-dataset">{"".join(options)}</select>'
                f'{"".join(panels)}'
                """<script>
@@ -248,4 +383,7 @@ def render_report(scan, report_path: Path):
                  showDataset();
                })();
                </script></section>""")
-    write_report(report_path, "results", "Veto BDT results report", build_summary_rows(scan), {}, extra_section=section)
+    summary = build_summary_rows(scan)
+    if without_width is not None and not signal_only:
+        summary.insert(0, ("BDT summary", "With jet width. Both models appear in the plots below."))
+    write_report(report_path, "results", "Veto BDT results report", summary, {}, extra_section=section)

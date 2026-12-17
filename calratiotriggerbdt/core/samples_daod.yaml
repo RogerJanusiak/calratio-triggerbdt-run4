@@ -1,0 +1,14 @@
+# PU200 DAOD_JETM42 counterparts of the two Run 4 signal points.
+input_format: daod
+trigger: L1_jJ160
+seed_name: L1_jJ160
+seed_ctp_id: 148
+seed_menu_smk: 167914670
+file_lists_file: run4_daod.json.gz
+num_files: 1
+max_events: 5000
+samples:
+  signal:
+    - mc23_valid:mc23_valid.537850.MGPy8EG_A14NNPDF23_NNPDF31ME_mH1000_mS475_ct6039.deriv.DAOD_JETM42.e8577_e8586_s4680_r17880_p7427_tid52705572_00
+    - mc23_valid:mc23_valid.537838.MGPy8EG_A14NNPDF23_NNPDF31ME_mH125_mS35_ct1310.deriv.DAOD_JETM42.e8549_e8528_s4680_r17880_p7427_tid52705578_00
+  background: []

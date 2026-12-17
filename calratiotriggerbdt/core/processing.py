@@ -29,7 +29,7 @@ def seeded_events(events):
         raise ValueError("Run 4 inputs require passedPreselection. Refresh the ServiceX inputs.")
     selected = events[seed_mask(events.passedPreselection)]
     if ak.any(ak.num(selected.jet_pt) == 0) or ak.any(ak.num(selected.track_pt) == 0):
-        raise ValueError("Missing HLT jets or tracks in an L1-passing event")
+        raise ValueError("Missing jets or tracks in an L1-passing event")
     if not ak.all(np.isfinite(selected.jet_emf)):
         raise ValueError("Nonfinite EMFrac in an L1-passing event")
     return selected
