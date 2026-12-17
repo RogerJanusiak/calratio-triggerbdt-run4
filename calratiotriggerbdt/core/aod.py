@@ -45,14 +45,6 @@ class TopLevelEvent:
     passed: int
 
 
-def _accept_all(ctp_id, smk):
-    return 1
-
-
-def _recorded_decision(ctp_id, smk):
-    return l1_tav_decision(ctp_id, smk)
-
-
 def _jet_width(jets, dtype, missing):
     return [jet.getAttribute[dtype]("Width") for jet in jets]
 
@@ -68,35 +60,63 @@ def build_query(config: FetchConfig, is_signal: bool = False):
         raise ValueError("DAOD trigger must match seed_name. Verify seed_ctp_id and seed_menu_smk.")
 
     # AnalysisBase cannot decode gRISTRETTO. Use the recorded TAV bit.
-    decision = _accept_all if daod and not config.trigger else _recorded_decision
     ctp_id, smk = config.seed_ctp_id, config.seed_menu_smk
-    # Filter objects only. Failed events still contribute their IDs and weights.
-    gate = daod and config.trigger and config.skip_failed_objects
-    object_decision = decision if gate else _accept_all
-
     width = _jet_width if daod else _missing_width
     query = FuncADLQueryPHYS()
-    query_preselection = query.Select(
-        lambda e: TopLevelEvent(
-            event_info=e.EventInfo("EventInfo"),
-            passed=decision(ctp_id, smk),
-            jets=e.Jets(containers.jets, calibrate=False).Where(
-                lambda obj: object_decision(ctp_id, smk) == 1
-            ),
-            tracks=e.TrackParticles(containers.tracks, calibrate=False).Where(
-                lambda obj: object_decision(ctp_id, smk) == 1
-            ),
-            primary_vertices=e.Vertices(containers.primary_vertices),
-            truth_jets=e.Jets(containers.truth_jet_source, calibrate=False).Where(
-                lambda j: object_decision(ctp_id, smk) == 1 and j.pt() >= containers.truth_jet_pt_floor
-            ),
-            llps=(
-                e.TruthParticles(containers.llps).Where(
-                    lambda t: object_decision(ctp_id, smk) == 1 and t.absPdgId() == 35
-                )
-            ),
+
+    if daod and not config.trigger:
+        query_preselection = query.Select(
+            lambda e: TopLevelEvent(
+                event_info=e.EventInfo("EventInfo"),
+                passed=1,
+                jets=e.Jets(containers.jets, calibrate=False),
+                tracks=e.TrackParticles(containers.tracks, calibrate=False),
+                primary_vertices=e.Vertices(containers.primary_vertices),
+                truth_jets=e.Jets(containers.truth_jet_source, calibrate=False).Where(
+                    lambda j: j.pt() >= containers.truth_jet_pt_floor
+                ),
+                llps=e.TruthParticles(containers.llps).Where(
+                    lambda t: t.absPdgId() == 35
+                ),
+            )
         )
-    )
+    elif daod and config.skip_failed_objects:
+        # Preserve event IDs and weights even when no objects pass.
+        query_preselection = query.Select(
+            lambda e: TopLevelEvent(
+                event_info=e.EventInfo("EventInfo"),
+                passed=l1_tav_decision(ctp_id, smk),
+                jets=e.Jets(containers.jets, calibrate=False).Where(
+                    lambda obj: l1_tav_decision(ctp_id, smk) == 1
+                ),
+                tracks=e.TrackParticles(containers.tracks, calibrate=False).Where(
+                    lambda obj: l1_tav_decision(ctp_id, smk) == 1
+                ),
+                primary_vertices=e.Vertices(containers.primary_vertices),
+                truth_jets=e.Jets(containers.truth_jet_source, calibrate=False).Where(
+                    lambda j: l1_tav_decision(ctp_id, smk) == 1 and j.pt() >= containers.truth_jet_pt_floor
+                ),
+                llps=e.TruthParticles(containers.llps).Where(
+                    lambda t: l1_tav_decision(ctp_id, smk) == 1 and t.absPdgId() == 35
+                ),
+            )
+        )
+    else:
+        query_preselection = query.Select(
+            lambda e: TopLevelEvent(
+                event_info=e.EventInfo("EventInfo"),
+                passed=l1_tav_decision(ctp_id, smk),
+                jets=e.Jets(containers.jets, calibrate=False),
+                tracks=e.TrackParticles(containers.tracks, calibrate=False),
+                primary_vertices=e.Vertices(containers.primary_vertices),
+                truth_jets=e.Jets(containers.truth_jet_source, calibrate=False).Where(
+                    lambda j: j.pt() >= containers.truth_jet_pt_floor
+                ),
+                llps=e.TruthParticles(containers.llps).Where(
+                    lambda t: t.absPdgId() == 35
+                ),
+            )
+        )
 
     if is_signal:
         return query_preselection.Select(
