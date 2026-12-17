@@ -516,15 +516,15 @@ def test_jz2_report_defaults_to_other_backgrounds_for_both_models(tmp_path):
 
     from calratiotriggerbdt.test import report
 
-    def counters(size, scale):
-        counter = WeightedCounter(size)
-        counter.add(np.ones(4), [np.array([True, False, False, False])] * size)
+    def counters(scale, *passing):
+        counter = WeightedCounter(len(passing))
+        counter.add(np.ones(4), [np.arange(4) < count for count in passing])
         counter.scale(scale)
         return counter
 
     signal, jz2, jz3, jz4 = "mc.mH125_mS55_ct1", "mc.801167.JZ2", "mc.801168.JZ3", "mc.801169.JZ4"
     per_dataset = {
-        did: (did == signal, counters(1, weight), counters(2, weight))
+        did: (did == signal, counters(weight, 3 if did == jz2 else 1), counters(weight, 2, 1))
         for did, weight in ((signal, 1), (jz2, 8), (jz3, 2), (jz4, 3))
     }
     current_background, veto_background = WeightedCounter(), WeightedCounter(2)
@@ -556,4 +556,6 @@ def test_jz2_report_defaults_to_other_backgrounds_for_both_models(tmp_path):
         assert call.kwargs["without_width"][1].total_weight == 52
     document = path.read_text()
     assert document.index("datasets without JZ2") < document.index("datasets with JZ2")
-    assert "Minimum BDT score meeting the limit" in document
+    default_panel, all_panel = document.split('<div data-roc-panel="1" hidden>', 1)
+    assert "<dt>Minimum BDT score meeting the limit</dt><dd>0.7</dd>" in default_panel
+    assert "<dt>Minimum BDT score meeting the limit</dt><dd>0.4</dd>" in all_panel
