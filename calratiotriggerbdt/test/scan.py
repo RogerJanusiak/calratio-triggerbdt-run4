@@ -23,7 +23,7 @@ import calratiotriggerbdt.test.queries as queries
 import calratiotriggerbdt.test.veto_emulation as veto_emulation
 from calratiotriggerbdt.test.utils import WeightedCounter
 
-JET_PT_CUT = 30
+JET_PT_CUT = queries.MIN_JET_PT_GEV
 
 JET_PT_BINS = np.logspace(np.log10(20.0), np.log10(10_000.0), 126)
 
@@ -257,6 +257,7 @@ def run_scan(
                 "seed_name": config.seed_name,
                 "seed_ctp_id": config.seed_ctp_id,
                 "seed_menu_smk": config.seed_menu_smk,
+                "query_track_jet_dr": queries.TRACK_JET_DR_CUT,
                 "skip_failed_objects": config.skip_failed_objects,
                 "containers": asdict(config.containers),
                 "track_jet_delta_r": veto_emulation.track_jet_delta_r,

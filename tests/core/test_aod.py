@@ -8,16 +8,23 @@ from calratiotriggerbdt.test.queries import get_full_query
 @pytest.mark.parametrize("signal", [True, False])
 def test_run4_aod_selection(signal):
     config = FetchConfig()
-    selection = build_query(config, signal).generate_selection_string()
-    assert selection == get_full_query(config, signal).generate_selection_string()
-    for expected in ("HLT_AntiKt4EMTopoJets_nojcalib", "HLT_IDTrack_FS_FTF",
-                     "l1_tav_decision 148 167914670", "xTrigDecision", "passedPreselection"):
-        assert expected in selection
-    assert ("llp_Lxy" in selection) == signal
-    assert "TrigDecisionTool" not in selection
-    assert "timingAcc.isAvailable(*input_jet)" in selection
-    assert "quiet_NaN()" in selection
-    assert 'getAttribute<float>("Timing")' not in selection
+    fetch = build_query(config, signal).generate_selection_string()
+    score = get_full_query(config, signal).generate_selection_string()
+    assert "DeltaR" not in fetch and "30.0" not in fetch
+    assert "DeltaR" in score and "0.41" in score and "30.0" in score
+    for selection in (fetch, score):
+        assert selection.count("(call Select ") == 2
+        assert selection.count("(call l1_tav_decision ") == 5
+        assert "(call Where " not in selection
+        assert "hasJetAndTrackInputs" in selection
+        for expected in ("HLT_AntiKt4EMTopoJets_nojcalib", "HLT_IDTrack_FS_FTF",
+                         "l1_tav_decision 148 167914670", "xTrigDecision", "passedPreselection"):
+            assert expected in selection
+        assert ("llp_Lxy" in selection) == signal
+        assert "TrigDecisionTool" not in selection
+        assert "timingAcc.isAvailable(*input_jet)" in selection
+        assert "quiet_NaN()" in selection
+        assert 'getAttribute<float>("Timing")' not in selection
 
 
 def test_menu_and_container_override():
@@ -82,3 +89,38 @@ def test_training_and_scoring_use_disjoint_inclusive_windows(tmp_path, monkeypat
     result = _score_file(dataset, True, file, entries, True, np.array([0.5]), cfg)
     assert result["inclusive_count"] == 2
     assert result["event_count"] == 1
+
+
+@pytest.mark.parametrize("signal", [True, False])
+@pytest.mark.parametrize("jet_pt, track_eta", [(29.0, 0.01), (30.0, 2.0), (50.0, 0.01)])
+def test_scoring_reduction_preserves_weights_and_decisions(monkeypatch, signal, jet_pt, track_eta):
+    import awkward as ak
+    import numpy as np
+    from calratiotriggerbdt.test import scan, veto_emulation
+    from tests.fetch.test_processing import make_full_chunk, load_tiny_track_model
+
+    dataset = "mc:mc.mH125_mS55_ct5320" if signal else "mc.999999.JZ2.deriv"
+    rows = make_full_chunk(signal)
+    rows["passedPreselection"] = [1]
+    rows["hasJetAndTrackInputs"] = [True]
+    rows["jet_pt"] = [[jet_pt, 5.0]]
+    rows["track_eta"] = [[track_eta]]
+    monkeypatch.setattr(veto_emulation, "_track_model", load_tiny_track_model())
+    monkeypatch.setattr(veto_emulation, "_veto_bdt", None)
+
+    def score(data):
+        monkeypatch.setattr(scan, "selected_batches", lambda *_: [data])
+        return scan._score_file(dataset, signal, "input", None, True,
+                                np.array([0.0, 0.5, 1.0]))
+
+    reduced = ak.copy(rows)
+    for key in rows.fields:
+        if key.startswith("jet_"):
+            reduced[key] = rows[key][rows.jet_pt >= 30.0]
+        elif key.startswith("track_") and (jet_pt < 30.0 or track_eta > 0.41):
+            reduced[key] = rows[key][:, :0]
+    before, after = score(rows), score(reduced)
+    assert before["event_count"] == after["event_count"] == 1
+    for counter in ("trigger_counter", "veto_counter"):
+        assert before[counter].total_weight == after[counter].total_weight
+        np.testing.assert_allclose(before[counter].fired_weight, after[counter].fired_weight)

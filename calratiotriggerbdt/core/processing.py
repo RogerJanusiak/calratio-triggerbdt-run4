@@ -28,7 +28,12 @@ def seeded_events(events):
     if "passedPreselection" not in events.fields:
         raise ValueError("Run 4 inputs require passedPreselection. Refresh the ServiceX inputs.")
     selected = events[seed_mask(events.passedPreselection)]
-    if ak.any(ak.num(selected.jet_pt) == 0) or ak.any(ak.num(selected.track_pt) == 0):
+    # Scoring cuts can empty valid collections. Older files contain all seeded objects.
+    if "hasJetAndTrackInputs" in selected.fields:
+        missing = not ak.all(selected.hasJetAndTrackInputs)
+    else:
+        missing = ak.any(ak.num(selected.jet_pt) == 0) or ak.any(ak.num(selected.track_pt) == 0)
+    if missing:
         raise ValueError("Missing jets or tracks in an L1-passing event")
     if not ak.all(np.isfinite(selected.jet_emf)):
         raise ValueError("Nonfinite EMFrac in an L1-passing event")

@@ -9,25 +9,35 @@ from calratiotriggerbdt.test.queries import build_samples
 
 
 @pytest.mark.parametrize("signal", [True, False])
-@pytest.mark.parametrize("trigger", ["L1_jJ160", None])
-def test_daod_shared_inclusive_projection(signal, trigger):
-    cfg = FetchConfig(input_format="daod", trigger=trigger)
+def test_daod_fetch_and_scoring_projections(signal):
+    cfg = FetchConfig(input_format="daod")
     did = "mc23_valid:mc23_valid.537850.mH1000_mS475_ct6039.deriv.DAOD_LLP1.test"
     (cfg.signal if signal else cfg.background).append(did)
     fetch = build_sample("0001_mH1000_mS475_ct6039", did, signal, cfg)
     [score] = build_samples(cfg)
     assert "_DAOD_" in fetch.Name and "_fetch_" in fetch.Name
     assert "_DAOD_" in score.Name and "_test_" in score.Name
-    query = fetch.Query.generate_selection_string()
-    assert query == score.Query.generate_selection_string()
-    for token in ("AntiKt4EMTopoJets", "InDetTrackParticles", "AntiKt4TruthJets",
-                  "passedPreselection", "'Width'", "jet_width"):
-        assert token in query
-    assert ("llp_Lxy" in query) == signal
-    assert ("l1_tav_decision 148 167914670" in query) == bool(trigger)
-    assert ("xTrigDecision" in query) == bool(trigger)
-    assert "TrigDecisionTool" not in query and "xAODConfigTool" not in query
-    assert "tdt_chain_fired" not in query and "tdt_jet_passed" not in query
+    training = fetch.Query.generate_selection_string()
+    scoring = score.Query.generate_selection_string()
+    assert "DeltaR" not in training and "30.0" not in training
+    assert "DeltaR" in scoring and "0.41" in scoring and "30.0" in scoring
+    for query in (training, scoring):
+        # One TopLevelEvent projection and one output dictionary.
+        assert query.count("(call Select ") == 2
+        for token in ("AntiKt4EMTopoJets", "InDetTrackParticles", "AntiKt4TruthJets",
+                      "passedPreselection", "'Width'", "jet_width"):
+            assert token in query
+        assert ("llp_Lxy" in query) == signal
+        assert "l1_tav_decision 148 167914670" in query
+        assert "xTrigDecision" in query
+        assert "TrigDecisionTool" not in query and "xAODConfigTool" not in query
+        assert "tdt_chain_fired" not in query and "tdt_jet_passed" not in query
+
+
+def test_daod_requires_trigger():
+    cfg = FetchConfig(input_format="daod", trigger=None)
+    with pytest.raises(ValueError, match="DAOD requires a trigger"):
+        build_sample("signal", "mc23_valid:mc23_valid.537850.deriv.DAOD_LLP1.test", True, cfg)
 
 
 def test_daod_seed_override_requires_matching_label():
@@ -82,9 +92,10 @@ def test_default_object_filter_preserves_inclusive_fields_and_can_be_disabled():
     cfg.skip_failed_objects = False
     original = build_samples(cfg)[0].Query.generate_selection_string()
     assert query != original
-    for field in ("jets", "tracks", "truth_jets", "llps"):
-        assert f"(attr e '{field}') 'Where')" in query
-        assert f"(attr e '{field}') 'Where')" not in original
+    # Keep the event decision in both modes. Only the default gates all four collections.
+    assert query.count("(call l1_tav_decision ") == 5
+    assert original.count("(call l1_tav_decision ") == 1
+    assert "(call Where " not in query
     for field in ("eventNumber", "runNumber", "mcEventWeight", "passedPreselection"):
         assert field in query
 

@@ -73,4 +73,5 @@ def test_default_fetch_and_limited_scoring_cover_identical_jz_slices():
         assert fetch.Name.replace("_fetch_", "_test_", 1) == test.Name
         assert len(test.Dataset.files) == 30
         assert fetch.Dataset.files == test.Dataset.files[:10]
-        assert fetch.Query.generate_selection_string() == test.Query.generate_selection_string()
+        assert "DeltaR" not in fetch.Query.generate_selection_string()
+        assert "DeltaR" in test.Query.generate_selection_string()

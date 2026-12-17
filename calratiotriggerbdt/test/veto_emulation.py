@@ -25,6 +25,11 @@ def load_models():
 
 
 def score(sample):
+    # A whole scoring batch can pass L1 without any jets above threshold.
+    if not ak.any(ak.num(sample.jet_pt) > 0):
+        sample["bdt_score"] = ak.zeros_like(sample.jet_pt)
+        return sample
+
     track_model, veto_bdt = load_models()
 
     jets = build_jets(sample)
