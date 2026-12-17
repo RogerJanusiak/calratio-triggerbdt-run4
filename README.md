@@ -21,6 +21,10 @@ Install it editable into your venv:
 pip install -e ".[dev]"
 ```
 
+## CERN GitLab mirror
+
+For a CERN GitLab mirror of this repository, use GitLab’s native pull mirror for branches and tags. Check the last successful pull and any errors under **Settings → Repository → Mirroring repositories**. After a retry, compare the branch and release-tag commit IDs on GitHub and CERN GitLab. A successful tag update can accompany a failed branch update.
+
 ## Versions and saved logs
 
 The package version is defined in `calratiotriggerbdt/__init__.py`; setuptools uses that same value for package metadata. Each fetch, train and test report records its run version and package version, along with full debug logs, stdout and stderr. Debug capture does not require `-vv`.
@@ -33,7 +37,7 @@ rjbdt train --version 1.1.0-study1
 rjbdt test --version 1.1.0-study1
 ```
 
-ServiceX sample names include that run version, for example `run4_triggerbdt_1.1.0-study1_0001_JZ2`. Scoring checkpoints also use the versioned names. Combining reports preserves the version recorded by each step, even when their versions differ. The combined page shows one report at a time with navigation pinned at the top.
+ServiceX sample names include the input format, run version and step. For example, the same dataset uses `run4_triggerbdt_AOD_1.1.0-study1_fetch_0001_JZ2` during fetch and `run4_triggerbdt_AOD_1.1.0-study1_test_0001_JZ2` during scoring. Separate preselection queries use `preselection`. The client retries ServiceX HTTP 500 errors up to twice, retrying only affected samples when ServiceX returns per-sample errors. Scoring checkpoints also use the versioned names. Combining reports preserves the version recorded by each step, even when their versions differ. The combined page shows one report at a time with navigation pinned at the top.
 
 Release tags must exactly match the package version, for example `1.1.0` (without a `v` prefix). The release workflow checks this match and creates a GitHub release when a matching numeric version tag is pushed. A command's `--version` label does not change the package or release version.
 
@@ -87,7 +91,7 @@ Defaults to the fetch default output directory; pass a path to target a differen
 
 ## `rjbdt test` - score the veto BDT on held-out data
 
-Scoring excludes training events by dataset DID, run number and event number. Point `--training-dir` to the fetch output used for the model (default `training_data/` or the configured `output_dir`). New fetch metadata records every reserved event. Older fetches exclude all IDs represented in the training parquet and verify its row count against the metadata. By default, `--all-events` requests all 4,277 configured files and scores every held-out event, which requires substantial local ServiceX cache space. Use `--limited-events` to request 30 files per dataset and score up to 10,000 held-out events per dataset. Use a fresh checkpoint directory for a new model or split. With signal alone, the report plots efficiency versus the BDT threshold alongside the baseline track veto. With background, the ROC dropdown opens on all datasets combined. Choose a signal dataset to compare it with the combined background, or a background dataset to compare it with the combined signal. Each ROC includes the corresponding current-trigger operating point.
+Scoring excludes training events by dataset DID, run number and event number. Point `--training-dir` to the fetch output used for the model (default `training_data/` or the configured `output_dir`). New fetch metadata records every reserved event. Older fetches exclude all IDs represented in the training parquet and verify its row count against the metadata. By default, `--all-events` requests all 4,277 configured files and scores every held-out event, which requires substantial local ServiceX cache space. Use `--limited-events` to request 30 files per dataset and score up to 10,000 held-out events per dataset. Use a fresh checkpoint directory for a new model or split. With signal alone, the report plots efficiency versus the BDT threshold alongside the baseline track veto. When JZ2 and another background slice are available, the first combined view in Fetch, Training diagnostics, Results and Datasets excludes JZ2. The next view includes all contributing backgrounds. The Training selector updates the score distributions and validation ROC on the original split using the same fitted models. The Results selector uses the chosen background mixture for both the baseline and veto BDT, including the matched cuts. Individual dataset views remain available. Choose a signal dataset to compare it with the combined background, or a background dataset to compare it with the combined signal. Each ROC includes the corresponding current-trigger operating point.
 
 ```bash
 rjbdt test
@@ -106,13 +110,13 @@ With complete coverage, the report chooses the lowest scanned BDT threshold whos
 
 With both classes available, each dataset selection shows a full-trigger ROC (all held-out events in the denominator) and an after-preselection ROC (events passing the seed, with a fiducial LLP required for signal). Both use the same passing events and show the current trigger.
 
-The scoring query retains generator weights, event IDs and the preselection decision for both classes, including LLP truth for signal failing the seed. Training IDs are excluded before counting either denominator. Each JZ slice is normalized using its inclusive held-out generator weight and expected yield. Its selected yield therefore includes the preselection fraction once. Signal datasets contribute equally in each view. Selected-only checkpoints lack the inclusive signal denominator. Dual-ROC runs use a separate checkpoint directory.
+The scoring query retains generator weights, event IDs and the preselection decision for both classes, including events that fail the seed. Training IDs are excluded before counting either denominator. Each JZ slice is normalized using its inclusive held-out generator weight and expected yield. Its selected yield therefore includes the preselection fraction once. Signal datasets contribute equally in each view. Selected-only checkpoints lack the inclusive signal denominator. Dual-ROC runs use a separate checkpoint directory.
 
 Workers process one file at a time in batches of 32 events to bound memory for jet–track pairs. The default uses up to four available CPUs. Override with `--workers` when appropriate.
 
 Each file's contribution is written to `--checkpoint-dir` (default `test_checkpoints_inclusive_all/` for all events and `test_checkpoints_inclusive_limited/` for limited runs) as soon as it is scored, recording which dataset and file it came from. A rerun skips any file already recorded there and restores its saved contribution instead, so an interrupted scan resumes rather than starting over - a full `--all-events` scan is hours long, and analysis-facility pods get recycled mid-run. Resuming reproduces the uninterrupted totals exactly: restored files are folded in before any normalization, because a dataset's weight scaling depends on the sum of weights over all of its files.
 
-If the corresponding default test checkpoint directory is absent, the command reuses the existing `results_checkpoints_inclusive_*` directory. Pass `--no-resume` to rescore everything (still writing checkpoints), or delete the directory. Changing the score cuts or the veto model makes existing checkpoints meaningless, so a manifest of those inputs is verified on resume and a mismatch is refused rather than silently mixed.
+If the corresponding default test checkpoint directory is absent, the command reuses the existing `results_checkpoints_inclusive_*` directory. Pass `--no-resume` to rescore everything (still writing checkpoints), or delete the directory. Before restoring checkpoints, the scanner verifies the held-out selection, the track and veto model hashes, and the scoring configuration, including the Run 4 trigger menu and seed bit. Use a fresh `--checkpoint-dir` for checkpoints created before this manifest format or for a different scoring configuration.
 
 The test command shows progress while checking checkpoints and scoring files. Restored files count toward the total. Interactive runs show active datasets and worker counts, and redirected logs record each completed dataset.
 
@@ -162,7 +166,7 @@ The signal-only report overlays the two efficiency curves and gives both efficie
 
 Keep `training_data_daod/` free of older background chunks. Use distinct output and checkpoint directories for the optional [signal plus JZ config](calratiotriggerbdt/core/samples_daod_with_jz.yaml), passed with `--config` at each stage.
 
-The switch from trigger-name lookup to the recorded bit changes the DAOD ServiceX query once. Both width variants share the corrected inputs. For a fresh campaign, setting `skip_failed_objects: true` in a DAOD YAML omits jets, tracks and truth objects on L1 failures while retaining event IDs, weights and decisions. This changes the query and can require a new delivery.
+By default, the DAOD query transfers jets, tracks and truth objects only for events passing L1. It keeps event IDs, weights and the recorded decision for failures so they still contribute to the full-trigger denominator. Both width variants share the same scoring delivery. To use the previous object projection, set `skip_failed_objects: false` in the DAOD YAML. Changing the projection can require a fresh delivery.
 
 Commit the updated file under `pages/site/` and merge its pull request to publish it.
 

@@ -3,6 +3,8 @@ import hashlib
 import logging
 import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from dataclasses import asdict
+from inspect import signature
 from pathlib import Path
 from typing import Optional
 
@@ -240,11 +242,27 @@ def run_scan(
     """Score held-out events and combine the weighted counters across datasets."""
     if checkpoint_dir is not None:
         checkpoint_dir = Path(checkpoint_dir)
-        manifest = checkpoint.manifest_for(score_cuts, all_events, veto_emulation.veto_model_path,
-                                           JET_PT_CUT, JET_PT_BINS, _llp_fiducial_params(config))
-        for key, path in (("veto", veto_emulation.veto_model_path), ("track", veto_emulation.track_model_path)):
-            if Path(path).is_file():
-                manifest[f"{key}_model_sha256"] = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+        base_cuts = {
+            name: param.default
+            for name, param in signature(base_emulation.apply_emulation).parameters.items()
+            if param.default is not param.empty
+        }
+        manifest = checkpoint.manifest_for(
+            score_cuts, all_events, veto_emulation.veto_model_path,
+            JET_PT_CUT, JET_PT_BINS, _llp_fiducial_params(config),
+            track_model=veto_emulation.track_model_path,
+            scoring_settings={
+                "input_format": config.input_format,
+                "trigger": config.trigger,
+                "seed_name": config.seed_name,
+                "seed_ctp_id": config.seed_ctp_id,
+                "seed_menu_smk": config.seed_menu_smk,
+                "skip_failed_objects": config.skip_failed_objects,
+                "containers": asdict(config.containers),
+                "track_jet_delta_r": veto_emulation.track_jet_delta_r,
+                "base_cuts": base_cuts,
+            },
+        )
     split_hash = hashlib.sha256()
     status = {}
     coverage = {}
@@ -254,7 +272,7 @@ def run_scan(
     partial = {}
     file_counts = {}
     completed = {}
-    resumed = 0
+    cached = []
 
     all_datasets = config.datasets()
     for i, (dataset, is_signal) in enumerate(all_datasets, 1):
@@ -304,10 +322,7 @@ def run_scan(
             split_hash.update(b"all" if entries is None else np.asarray(entries, dtype="<i8").tobytes())
 
             if resume and checkpoint_dir is not None and checkpoint.already_done(checkpoint_dir, name, file):
-                _merge_into(partial[name], checkpoint.read(
-                    checkpoint.path_for(checkpoint_dir, name, file)))
-                completed[name] += 1
-                resumed += 1
+                cached.append((name, checkpoint.path_for(checkpoint_dir, name, file)))
                 continue
             jobs.append((name, dataset, is_signal, file, entries))
 
@@ -317,9 +332,12 @@ def run_scan(
     if checkpoint_dir is not None:
         manifest["heldout_event_ids_v1"] = split_hash.hexdigest()
         checkpoint.check_manifest(checkpoint_dir, manifest)
+        for name, path in cached:
+            _merge_into(partial[name], checkpoint.read(path))
+            completed[name] += 1
 
     if on_plan is not None:
-        on_plan(len(jobs), len(datasets), resumed)
+        on_plan(len(jobs), len(datasets), len(cached))
     if on_dataset is not None:
         for name in datasets:
             if completed[name] == file_counts[name]:

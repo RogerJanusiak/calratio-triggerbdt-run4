@@ -6,7 +6,7 @@ from matplotlib.figure import Figure
 from matplotlib.ticker import PercentFormatter
 
 from calratiotriggerbdt.core.report import figure_to_data_uri, write_report
-from calratiotriggerbdt.test.utils import colors
+from calratiotriggerbdt.test.utils import WeightedCounter, colors
 from calratiotriggerbdt.core.config import parse_dataset
 
 
@@ -121,7 +121,7 @@ def operating_point_rows(scan):
     return rows
 
 
-def build_summary_rows(scan: dict) -> list[tuple[str, str]]:
+def build_summary_rows(scan: dict, *, background_comparison: bool = True) -> list[tuple[str, str]]:
     current_trigger_signal_efficiency, current_trigger_signal_efficiency_error = scan[
         "current_trigger_signal"
     ].efficiency()
@@ -140,13 +140,13 @@ def build_summary_rows(scan: dict) -> list[tuple[str, str]]:
         ),
     ]
     signal_only = not any(not item[0] for item in scan.get("per_dataset", {}).values())
-    if signal_only:
+    if signal_only or not background_comparison:
         rows.pop(0)
     elif scan["current_trigger_background"].total_weight <= 0:
         rows[0] = ("Background acceptance", "No selected background events available")
     elif scan["current_trigger_background"].fired_count[0] == 0:
         rows[0] = (rows[0][0], "No observed passes")
-    if not signal_only and scan.get("preselection_trigger") and scan["inclusive_background_yield"] > 0:
+    if background_comparison and not signal_only and scan.get("preselection_trigger") and scan["inclusive_background_yield"] > 0:
         full_acceptance = scan["current_trigger_background"].fired_weight[0] / scan["inclusive_background_yield"]
         rows.extend([
             ("Background preselection", scan["preselection_trigger"]),
@@ -154,7 +154,7 @@ def build_summary_rows(scan: dict) -> list[tuple[str, str]]:
         ])
     full_signal, full_signal_error = scan["full_trigger"]["current_trigger_signal"].efficiency()
     rows.append(("Full-trigger signal efficiency", f"{full_signal[0]:.4%} +/- {full_signal_error[0]:.4%}"))
-    if not signal_only and "score_cuts" in scan:
+    if background_comparison and not signal_only and "score_cuts" in scan:
         rows.extend(operating_point_rows(scan))
     if "inclusive_counts" in scan:
         rows.append(("Held-out event counts", f"{sum(scan['inclusive_counts'].values()):,} inclusive, "
@@ -177,6 +177,17 @@ def build_summary_rows(scan: dict) -> list[tuple[str, str]]:
                  f"Both numerators count preselected events with a passing jet within ΔR < {fid['matched_jet_delta_r']:g} of a fiducial LLP. "
                  "The aggregate gives equal weight to each contributing signal dataset."))
     return rows
+
+
+def _without_jz2(view):
+    """Sum the normalized counters for all contributing background slices except JZ2."""
+    background = WeightedCounter(len(view["score_cuts"]))
+    current = WeightedCounter()
+    for did, (is_signal, base, veto) in view["per_dataset"].items():
+        if not is_signal and parse_dataset(did, False).tag != "JZ2":
+            background += veto
+            current += base
+    return dict(view, veto_background=background, current_trigger_background=current)
 
 
 def _roc_counters(view, did):
@@ -294,12 +305,14 @@ def render_report(scan, report_path: Path, *, without_width=None):
     signal_only = not any(not item[0] for item in scan["per_dataset"].values())
     heading = "Signal efficiency by BDT threshold" if signal_only else "Event-level ROC"
 
-    def plot(view, did, stage):
+    def plot(selected, companion, did, stage):
+        conditional = stage == "After preselection"
+        view = selected if conditional else selected["full_trigger"]
         primary = _roc_counters(view, did)
         signal, background, current_signal, current_background = primary
         other = None
-        if without_width is not None:
-            alternate = without_width if stage == "After preselection" else without_width["full_trigger"]
+        if companion is not None:
+            alternate = companion if conditional else companion["full_trigger"]
             other = _roc_counters(alternate, did)[:2]
         if signal_only and signal.total_weight <= 0:
             return f"<p>{stage} efficiency unavailable. No positive signal denominator.</p>"
@@ -324,14 +337,11 @@ def render_report(scan, report_path: Path, *, without_width=None):
             return f'<figure><img src="{figure_to_data_uri(fig)}" alt="{stage} signal efficiency"></figure>{table}'
         if signal.total_weight <= 0 or background.total_weight <= 0:
             return f"<p>{stage} ROC requires positive signal and background totals.</p>"
-        conditional = stage == "After preselection"
         window = 0.001
         if not conditional:
-            selected = scan["veto_background"]
-            if did is not None and did not in scan["signal_datasets"]:
-                selected = scan["per_dataset"][did][2]
-            if selected.total_weight > 0:
-                window *= selected.total_weight / background.total_weight
+            selected_background = _roc_counters(selected, did)[1]
+            if selected_background.total_weight > 0:
+                window *= selected_background.total_weight / background.total_weight
         fig = build_roc_figure(signal, background, current_signal, current_background,
                                conditional, title=stage, x_window=window, without_width=other)
         comparison = ""
@@ -344,15 +354,38 @@ def render_report(scan, report_path: Path, *, without_width=None):
                           else _width_comparison(stage, scan["score_cuts"], primary, other))
         return f'<figure><img src="{figure_to_data_uri(fig)}" alt="{stage} ROC"></figure>' + comparison
 
-    def add_panel(label, description, did=None, *, available=True):
+    tags = {parse_dataset(did, False).tag for did, (is_signal, _, _) in scan["per_dataset"].items()
+            if not is_signal}
+    compare = "JZ2" in tags and len(tags) > 1
+
+    def add_panel(label, description, did=None, *, available=True, exclude_jz2=False):
         key = len(options)
         options.append(f'<option value="{key}">{html.escape(label)}</option>')
         images = ""
         if available:
-            images = plot(scan["full_trigger"], did, "Full trigger") + plot(scan, did, "After preselection")
+            selected, companion = scan, without_width
+            if exclude_jz2:
+                selected = dict(_without_jz2(scan), full_trigger=_without_jz2(scan["full_trigger"]))
+                if companion is not None:
+                    companion = dict(_without_jz2(companion), full_trigger=_without_jz2(companion["full_trigger"]))
+            images = plot(selected, companion, did, "Full trigger") + plot(selected, companion, did, "After preselection")
+            if compare and did is None:
+                rows = []
+                for stage, view in (("Full trigger", selected["full_trigger"]), ("After preselection", selected)):
+                    current = view["current_trigger_background"]
+                    value, error = current.efficiency()
+                    rate = f"{value[0]:.5%} ± {error[0]:.4%}" if current.total_weight > 0 else "Unavailable"
+                    rows.append((f"{stage} current trigger background acceptance", rate))
+                rows.extend(operating_point_rows(selected))
+                images = "<dl>" + "".join(f"<dt>{html.escape(name)}</dt><dd>{html.escape(value)}</dd>"
+                                         for name, value in rows) + "</dl>" + images
         hidden = "" if key == 0 else " hidden"
         panels.append(f'<div data-roc-panel="{key}"{hidden}><p>{html.escape(description)}</p>{images}</div>')
 
+    if compare:
+        add_panel(aggregate_label.replace("datasets", "datasets without JZ2", 1),
+                  "All contributing signals and all backgrounds except JZ2.", exclude_jz2=True)
+        aggregate_label = aggregate_label.replace("datasets", "datasets with JZ2", 1)
     add_panel(aggregate_label, "Signal samples only. Each contributing mass point has equal weight."
               if signal_only else "All contributing signal and background datasets.")
     for did, status in scan["dataset_status"].items():
@@ -383,7 +416,7 @@ def render_report(scan, report_path: Path, *, without_width=None):
                  showDataset();
                })();
                </script></section>""")
-    summary = build_summary_rows(scan)
+    summary = build_summary_rows(scan, background_comparison=not compare)
     if without_width is not None and not signal_only:
         summary.insert(0, ("BDT summary", "With jet width. Both models appear in the plots below."))
     write_report(report_path, "results", "Veto BDT results report", summary, {}, extra_section=section)

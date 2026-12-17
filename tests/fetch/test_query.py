@@ -24,7 +24,7 @@ def test_build_sample_sets_name_dataset_and_num_files():
     sample = build_sample("0001_JZ4", dataset, is_signal=False, config=config)
 
     assert isinstance(sample, Sample)
-    assert sample.Name == f"run4_triggerbdt_{__version__}_0001_JZ4"
+    assert sample.Name == f"run4_triggerbdt_AOD_{__version__}_fetch_0001_JZ4"
     assert sample.Dataset.dataset == dataset
     assert sample.Dataset.num_files == 5
     assert sample.Query is not None
@@ -70,7 +70,7 @@ def test_default_fetch_and_limited_scoring_cover_identical_jz_slices():
     assert len(plan) == len(scoring) == 5
     for item, test in zip(plan, scoring):
         fetch = build_sample(item.name, item.dataset, item.is_signal, config)
-        assert fetch.Name == test.Name
+        assert fetch.Name.replace("_fetch_", "_test_", 1) == test.Name
         assert len(test.Dataset.files) == 30
         assert fetch.Dataset.files == test.Dataset.files[:10]
         assert fetch.Query.generate_selection_string() == test.Query.generate_selection_string()
